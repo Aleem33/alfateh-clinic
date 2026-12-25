@@ -40,6 +40,7 @@ const headings: Record<string, string> = {
   '/suppliers': 'Suppliers', '/staff': 'Staff Management', '/schedule': 'Staff Schedules',
   '/beds': 'Bed Management', '/expenses': 'Expenses', '/reports': 'Reports', '/audit': 'Audit Logs',
   '/settings': 'Settings', '/sync-issues': 'Sync Issues', '/users': 'Users', '/medicines': 'Medicines', '/customers': 'Customers',
+  '/expiry-verification': 'Expiry Verification',
   '/purchases': 'Purchases', '/purchase-returns': 'Purchase Returns', '/sales': 'Sales History',
   '/sale-returns': 'Sale Returns', '/patient-history': 'Patient Prescription History',
 };
