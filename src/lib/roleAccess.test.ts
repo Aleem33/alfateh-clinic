@@ -12,7 +12,7 @@ describe('role navigation and offline access', () => {
   });
   it.each(SUPPORTED_ROLES.filter(role => role !== 'admin'))('keeps administration inaccessible to %s', role => {
     for (const app of ['pos', 'hms'] as const) {
-      for (const page of ['/users', '/settings', '/staff', '/audit', '/sync-issues']) {
+      for (const page of ['/users', '/settings', '/staff', '/audit', '/sync-issues', '/expiry-verification']) {
         expect(canAccessPage(app, role, page)).toBe(false);
       }
     }

@@ -5,6 +5,7 @@ import { Login } from './pages/Login';
 import { Dashboard } from './pages/Dashboard';
 import { Billing } from './pages/Billing';
 import { Medicines } from './pages/Medicines';
+import { ExpiryVerification } from './pages/ExpiryVerification';
 import { Customers } from './pages/Customers';
 import { Suppliers } from './pages/Suppliers';
 import { Reports } from './pages/Reports';
@@ -45,6 +46,7 @@ export function POSApp({ userRole, onSwitchApp, onLoginSuccess, onBack, onLogout
             {(isAdmin || r === 'pharmacist') && <Route index element={<Dashboard />} />}
             {allow('/billing') && <Route path="billing" element={<Billing />} />}
             {(isAdmin || r === 'pharmacist') && <Route path="medicines"        element={<Medicines canEdit={isAdmin} canArchive={isAdmin} />} />}
+            {isAdmin && <Route path="expiry-verification" element={<ExpiryVerification />} />}
             {(isAdmin || r === 'pharmacist') && <Route path="purchases"        element={<Purchases canEdit={isAdmin} />} />}
             {(isAdmin || r === 'pharmacist') && <Route path="purchase-returns" element={<PurchaseReturns />} />}
             {allow('/sales') && <Route path="sales" element={<SalesHistory />} />}

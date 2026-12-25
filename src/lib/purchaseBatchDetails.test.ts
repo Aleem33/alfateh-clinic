@@ -1,11 +1,22 @@
 import { describe, expect, it } from 'vitest';
-import { purchaseBatchOptions, expiryInput } from './purchaseBatchDetails';
+import { purchaseBatchOptions, expiryInput, expiryExceptions, expiryIdentity, withExpiryHistory } from './purchaseBatchDetails';
 import { searchMedicines } from './medicineIndex';
 
 const med = { id: 'one', name: 'Example', batchNo: '', expiryDate: '', supplierId: 's', stock: 9 };
 const line = { medicineId: 'one', batchNo: '001A', expiryDate: '2028-04-12', supplierId: 's' };
 
 describe('existing purchase batches', () => {
+  it('resolves only reviewed exceptions including at zero stock and reopens for new evidence', () => {
+    const m = { ...med, batchNo: '001A', stock: 0, expiryDate: '2029-01-01' };
+    const rows = [{ ...line, id: 'old' }];
+    const verified = { ...m, expiryVerification: { date: m.expiryDate, auditId: 'audit', identity: expiryIdentity(m),
+      exceptions: expiryExceptions(m, rows, m.expiryDate) } };
+    expect(withExpiryHistory([verified], rows)[0]).toEqual(verified);
+    expect(withExpiryHistory([verified], [...rows, { ...line, id: 'new', expiryDate: m.expiryDate }])[0]).toEqual(verified);
+    expect(withExpiryHistory([verified], [...rows, { ...line, id: 'new' }])[0].expiryReview).toBeTruthy();
+    expect(withExpiryHistory([verified], [{ ...line, id: 'old', expiryDate: '2030-01-01' }])[0].expiryReview).toBeTruthy();
+    expect(withExpiryHistory([{ ...verified, expiryDate: '2031-01-01' }], rows)[0].expiryReview).toBeTruthy();
+  });
   it('recovers unique details and supports searching without mutating inventory', () => {
     const options = purchaseBatchOptions([{ ...med, __searchText: 'example' }], [line, line]);
     expect(searchMedicines(options, '001A')[0]).toMatchObject({ ...med, batchNo: '001A', expiryDate: line.expiryDate });

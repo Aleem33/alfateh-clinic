@@ -5,6 +5,7 @@ const pharmacy = ['admin', 'pharmacist'];
 const dispensing = ['admin', 'pharmacist', 'cashier'];
 export const PAGE_ROLES: Record<'hms' | 'pos', Record<string, readonly string[]>> = {
   pos: {
+    '/expiry-verification': ['admin'],
     '/': pharmacy, '/billing': dispensing, '/patient-history': dispensing,
     '/medicines': pharmacy, '/purchases': pharmacy, '/purchase-returns': pharmacy,
     '/suppliers': pharmacy, '/sales': dispensing, '/sale-returns': dispensing,

@@ -193,6 +193,7 @@ service cloud.firestore {
         hasNoTombstoneOnCreate() &&
         request.resource.data.archived != true &&
         !request.resource.data.keys().hasAny([
+          'expiryVerification',
           'archivedAt',
           'archivedBy',
           'restoredAt',
@@ -315,7 +316,8 @@ service cloud.firestore {
     // ── Audit Logs (append-only) ───────────────────────────────────────────────
     match /auditLogs/{doc} {
       allow read: if isAdmin();
-      allow create: if syncMutationAllowed("auditLogs") && (isAuth() && hasNoTombstoneOnCreate());
+      allow create: if syncMutationAllowed("auditLogs") && isAuth() && hasNoTombstoneOnCreate()
+        && (request.resource.data.get('kind', '') != 'expiry-verification' || isAdmin());
       allow update: if syncMutationAllowed("auditLogs") && (false);
       allow delete: if syncMutationAllowed("auditLogs") && (isAdmin());
     }

@@ -73,6 +73,27 @@ integrationDescribe('Firestore offline operational rules', () => {
     await environment?.cleanup();
   });
 
+  it('restricts packaging verification to admins and commits the audit with expiry only', async () => {
+    const staff = environment.authenticatedContext('pharmacist-1').firestore();
+    const admin = environment.authenticatedContext('admin-1').firestore();
+    const audit = { kind: 'expiry-verification', action: 'update', entityId: 'batch-a' };
+    const update = { expiryDate: '2028-05-01', expiryVerification: { auditId: 'verified' } };
+    await assertFails(setDoc(doc(staff, 'auditLogs', 'fake'), audit));
+    await assertFails(setDoc(doc(staff, 'medicines', 'fake'), { ...update, stock: 1, archived: false }));
+    for (const database of [staff, admin]) {
+      const batch = writeBatch(database);
+      batch.update(doc(database, 'medicines', 'batch-a'), update);
+      batch.set(doc(database, 'auditLogs', 'verified'), audit);
+      if (database === staff) {
+        await assertFails(batch.commit());
+        expect((await getDocFromServer(doc(admin,'auditLogs','verified'))).exists()).toBe(false);
+        expect((await getDocFromServer(doc(admin,'medicines','batch-a'))).data()?.expiryDate).toBeUndefined();
+      } else await assertSucceeds(batch.commit());
+    }
+    expect((await getDocFromServer(doc(admin,'medicines','batch-a'))).data()).toMatchObject({ ...update, stock:100, bonusStockUnits:10, costPrice:300 });
+    expect((await getDocFromServer(doc(admin,'auditLogs','verified'))).data()).toMatchObject(audit);
+  });
+
   it.each(['admin-1','pharmacist-1'])('rejects duplicate purchase stock atomically for %s',async uid=>{
     const database=environment.authenticatedContext(uid).firestore();
     const apply=()=>{

@@ -5,7 +5,7 @@ import {
   LayoutDashboard, ShoppingCart, Pill, Users, Truck,
   BarChart3, Settings, LogOut, UserCog, History, Receipt,
   PackagePlus, RotateCcw, Menu, X, ClipboardList, ArrowLeftRight,
-  RefreshCw,
+  RefreshCw, CalendarCheck,
 } from 'lucide-react';
 import { logout } from '../../firebase';
 import { cn } from '../lib/utils';
@@ -21,6 +21,7 @@ const allNavItems = [
   { to: '/sales',            icon: History,         label: 'Sales History',    roles: ['admin', 'cashier', 'pharmacist'] },
   { to: '/sale-returns',     icon: RotateCcw,       label: 'Sale Returns',     roles: ['admin', 'cashier'] },
   { to: '/medicines',        icon: Pill,            label: 'Medicines',        roles: ['admin', 'pharmacist'] },
+  { to: '/expiry-verification', icon: CalendarCheck, label: 'Expiry Verification', roles: ['admin'] },
   { to: '/customers',        icon: Users,           label: 'Customers',        roles: ['admin'] },
   { to: '/suppliers',        icon: Truck,           label: 'Suppliers',        roles: ['admin', 'pharmacist'] },
   { to: '/expenses',         icon: Receipt,         label: 'Expenses',         roles: ['admin'] },
