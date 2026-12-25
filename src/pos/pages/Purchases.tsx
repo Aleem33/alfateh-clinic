@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { collection, doc, increment, writeBatch, writePurchaseEditBatch } from '@/lib/firestore';
+import { purchaseBatchOptions } from '../../lib/purchaseBatchDetails';
 import { purchaseEditKey } from '../../lib/purchaseWriteGuard';
 import { db, auth, handleFirestoreError, OperationType } from '../../firebase';
 import { formatCurrency } from '../lib/utils';
@@ -88,7 +89,16 @@ export function Purchases({ canEdit = false }: { canEdit?: boolean }) {
     payable: summary.payable + Number(purchase.totalCost || 0),
   }), { lines: 0, units: 0, payable: 0 });
 
-  const medicineOptions = purchaseMedicineOptions(medicines, medSearch, showOutOfStockBatches);
+  const batches = React.useMemo(() => purchaseBatchOptions(medicines, purchases), [medicines, purchases]);
+  // The local purchase history can finish loading after the medicine list.
+  useEffect(() => {
+    if (!selectedMedicine || editingPurchase || purchaseBatchMode !== 'existing') return;
+    const match = batches.find(m => m.id === selectedMedicine.id);
+    if (!match || (selectedMedicine.batchNo && selectedMedicine.batchNo !== match.batchNo)) return;
+    setFormData(prev => ({ ...prev, batchNo: prev.batchNo || match.batchNo,
+      expiryDate: prev.expiryDate || match.expiryDate }));
+  }, [batches, selectedMedicine, editingPurchase, purchaseBatchMode]);
+  const medicineOptions = purchaseMedicineOptions(batches, medSearch, showOutOfStockBatches);
   const filteredMeds = medicineOptions.visible;
 
   const handleSelectMedicine = (med: any) => {
@@ -164,7 +174,7 @@ export function Purchases({ canEdit = false }: { canEdit?: boolean }) {
       sourceMedicine: selectedMedicine,
       batchMode: purchaseBatchMode,
       batchNo,
-      expiryDate: formData.expiryDate || selectedMedicine.expiryDate || '',
+      expiryDate: formData.expiryDate || (purchaseBatchMode === 'existing' ? selectedMedicine.expiryDate : '') || '',
       supplierId: formData.supplierId || '',
       supplierName,
       retailPrice: Number.isFinite(retailPrice) ? retailPrice : 0,
@@ -374,7 +384,7 @@ export function Purchases({ canEdit = false }: { canEdit?: boolean }) {
 
   const openEditPurchase = (purchase: any) => {
     if (!canEdit) return;
-    const medicine = medicines.find(item => item.id === purchase.medicineId);
+    const medicine = batches.find(item => item.id === purchase.medicineId);
     if (!medicine) {
       setFormError('The medicine batch linked to this purchase is not available.');
       return;
@@ -646,7 +656,7 @@ export function Purchases({ canEdit = false }: { canEdit?: boolean }) {
                         <button key={med.id} type="button" onClick={() => handleSelectMedicine(med)}
                           className="w-full text-left px-4 py-2.5 hover:bg-blue-50 border-b border-gray-100 last:border-0">
                           <p className="font-medium text-gray-900">{med.name}</p>
-                          <p className="text-xs text-gray-500">{med.form} • {med.supplierName || 'No supplier'} • Stock: {formatStock(med.stock, med.unitsPerBox)} • Batch: {med.batchNo || 'N/A'}</p>
+                          <p className="text-xs text-gray-500">{med.form} • {med.supplierName || 'No supplier'} • Stock: {formatStock(med.stock, med.unitsPerBox)} • Batch: {med.batchNo || 'Not recorded'} • Expiry: {med.expiryDate || 'Check packaging'}</p>
                         </button>
                       ))}
                     </div>
@@ -789,7 +799,7 @@ export function Purchases({ canEdit = false }: { canEdit?: boolean }) {
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="block text-sm font-medium text-gray-700 mb-1">Batch No</label>
-                  <input type="text" value={formData.batchNo}
+                  <input type="text" placeholder="Not recorded" value={formData.batchNo}
                     onChange={e => setFormData({ ...formData, batchNo: e.target.value })}
                     disabled={Boolean(editingPurchase) || purchaseBatchMode === 'existing'}
                     className="w-full p-2.5 border border-gray-300 rounded-lg focus:ring-blue-500 focus:border-blue-500 disabled:bg-gray-100 disabled:text-gray-500" />

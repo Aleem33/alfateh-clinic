@@ -1,4 +1,5 @@
-import { useState, useEffect, useRef } from 'react';
+import { purchaseBatchOptions } from '../../lib/purchaseBatchDetails';
+import { useState, useEffect, useRef, useMemo } from 'react';
 import { purchaseEditKey } from '../../lib/purchaseWriteGuard';
 import { writePurchaseEditBatch } from '@/lib/firestore';
 import { collection, updateDoc, doc, increment, writeBatch } from '@/lib/firestore';
@@ -83,6 +84,7 @@ export function Pharmacy({
   const [medicines, setMedicines]           = useState<any[]>([]);
   const [suppliers, setSuppliers]           = useState<any[]>([]);
   const [purchases, setPurchases]           = useState<any[]>([]);
+  const batches = useMemo(() => purchaseBatchOptions(medicines, purchases), [medicines, purchases]);
   const [purchaseMonth, setPurchaseMonth] = useState('');
   const [pharmacyOrders, setPharmacyOrders] = useState<any[]>([]);
 
@@ -99,10 +101,17 @@ export function Pharmacy({
     medicineId: '', medicineName: '', supplierId: '', supplierName: '',
     boxes: '', looseUnits: '0', bonusBoxes: '0', bonusLooseUnits: '0', unitsPerBox: '1',
     costPerBox: '', retailPrice: '', unitPrice: '',
-    batchNo: '', expiryDate: today(), invoiceNo: '', date: today(),
+    batchNo: '', expiryDate: '', invoiceNo: '', date: today(),
   });
   const [saving, setSaving]         = useState(false);
   const [medSearch, setMedSearch]   = useState('');
+  useEffect(() => {
+    if (!purchaseForm.medicineId || editingPurchase || purchaseBatchMode !== 'existing') return;
+    const match = batches.find(m => m.id === purchaseForm.medicineId);
+    if (!match || (purchaseForm.batchNo && purchaseForm.batchNo !== match.batchNo)) return;
+    setPurchaseForm(prev => ({ ...prev, batchNo: prev.batchNo || match.batchNo,
+      expiryDate: prev.expiryDate || match.expiryDate }));
+  }, [batches, purchaseForm.medicineId, purchaseForm.batchNo, editingPurchase, purchaseBatchMode]);
   const [error, setError]           = useState('');
   const medicineCategoryOptions = includeLegacyMedicineCategory(categories, medForm.category);
 
@@ -351,9 +360,11 @@ export function Pharmacy({
         }
       }
       const batch = writeBatch(db);
-      const batchTarget = await ensureMedicinePurchaseBatch(med, {
+      const batchTarget = purchaseBatchMode === 'existing'
+        ? { medicineId: med.id, created: false }
+        : await ensureMedicinePurchaseBatch(med, {
         batchNo,
-        expiryDate: purchaseForm.expiryDate || med.expiryDate || '',
+        expiryDate: purchaseForm.expiryDate || '',
         stock: unitsAdded,
         bonusStockUnits: bonusUnits,
         unitsPerBox,
@@ -407,14 +418,14 @@ export function Pharmacy({
       setShowPurchaseModal(false);
       setEditingPurchase(null);
       setPurchaseBatchMode('existing');
-      setPurchaseForm({ medicineId: '', medicineName: '', supplierId: '', supplierName: '', boxes: '', looseUnits: '0', bonusBoxes: '0', bonusLooseUnits: '0', unitsPerBox: '1', costPerBox: '', retailPrice: '', unitPrice: '', batchNo: '', expiryDate: today(), invoiceNo: '', date: today() });
+      setPurchaseForm({ medicineId: '', medicineName: '', supplierId: '', supplierName: '', boxes: '', looseUnits: '0', bonusBoxes: '0', bonusLooseUnits: '0', unitsPerBox: '1', costPerBox: '', retailPrice: '', unitPrice: '', batchNo: '', expiryDate: '', invoiceNo: '', date: today() });
     } catch (e: any) { setError(e instanceof MedicineConflictError ? e.message : e.message); }
     finally { purchaseWriteLock.current=false; setSaving(false); }
   };
 
   const openEditPurchase = (purchase: any) => {
     if (!canEditPurchases) return;
-    const medicine = medicines.find(m => m.id === purchase.medicineId);
+    const medicine = batches.find(m => m.id === purchase.medicineId);
     if (!medicine) {
       setError('The medicine batch linked to this purchase is not available.');
       return;
@@ -435,7 +446,7 @@ export function Pharmacy({
       retailPrice: String(purchase.retailPrice ?? medicine.retailPrice ?? medicine.price ?? ''),
       unitPrice: String(purchase.unitPrice ?? medicine.unitPrice ?? ''),
       batchNo: purchase.batchNo || medicine.batchNo || '',
-      expiryDate: purchase.expiryDate || medicine.expiryDate || today(),
+      expiryDate: purchase.expiryDate || medicine.expiryDate || '',
       invoiceNo: purchase.invoiceNo || '',
       date: purchase.date || today(),
     });
@@ -458,7 +469,7 @@ export function Pharmacy({
       retailPrice,
       unitPrice,
       batchNo: m.batchNo || '',
-      expiryDate: m.expiryDate || today(),
+      expiryDate: m.expiryDate || '',
     }));
     setPurchaseBatchMode('existing');
     setMedSearch('');
@@ -895,10 +906,10 @@ export function Pharmacy({
                     <input value={medSearch} onChange={e => setMedSearch(e.target.value)} placeholder="Search medicine..." className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
                     {medSearch && (
                       <div className="absolute top-full left-0 right-0 bg-white border border-gray-200 rounded-lg shadow-lg z-10 mt-1 max-h-40 overflow-y-auto">
-                        {searchMedicines(medicines, medSearch).map(m => (
+                        {searchMedicines(batches, medSearch).map(m => (
                           <button key={m.id} onClick={() => selectPurchaseMedicine(m)} className="w-full text-left px-3 py-2 hover:bg-blue-50 text-sm border-b last:border-0">
                             <span className="block font-medium text-gray-900">{m.name}</span>
-                            <span className="block text-xs text-gray-500">{m.category || m.form || 'Medicine'} • {m.supplierName || 'No supplier'} • Batch: {m.batchNo || 'N/A'} • Stock: {m.stock || 0}</span>
+                            <span className="block text-xs text-gray-500">{m.category || m.form || 'Medicine'} • {m.supplierName || 'No supplier'} • Batch: {m.batchNo || 'Not recorded'} • Expiry: {m.expiryDate || 'Check packaging'} • Stock: {m.stock || 0}</span>
                           </button>
                         ))}
                       </div>
@@ -909,7 +920,7 @@ export function Pharmacy({
               {purchaseForm.medicineId && !editingPurchase && (
                 <div className="rounded-xl border border-gray-200 p-1 bg-gray-50 grid grid-cols-2 gap-1">
                   <button type="button" onClick={() => {
-                    const medicine = medicines.find(m => m.id === purchaseForm.medicineId);
+                    const medicine = batches.find(m => m.id === purchaseForm.medicineId);
                     if (medicine) selectPurchaseMedicine(medicine);
                   }} className={`rounded-lg px-3 py-2 text-sm font-medium ${purchaseBatchMode === 'existing' ? 'bg-white text-blue-700 shadow-sm border border-blue-200' : 'text-gray-500'}`}>
                     Existing Batch

@@ -7,6 +7,8 @@ import {
   useMedicineCategories,
 } from '../lib/medicineCategories';
 import { findDuplicateMedicine } from '../lib/medicineIndex';
+import { purchaseBatchOptions } from '../lib/purchaseBatchDetails';
+import { subscribeToLocalCollection } from '../lib/collectionRepository';
 import { subscribeToMedicines } from '../lib/medicineStore';
 import {
   createMedicineSafely,
@@ -110,6 +112,7 @@ export function SupplierMedicinesPanel({
 }) {
   const { categories } = useMedicineCategories();
   const purchaseWriteLock=useRef(false);
+  const [purchases, setPurchases] = useState<any[]>([]);
   const [medicines, setMedicines] = useState<any[]>([]);
   const [showAddForm, setShowAddForm] = useState(false);
   const [purchasingMedicine, setPurchasingMedicine] = useState<any | null>(null);
@@ -127,7 +130,8 @@ export function SupplierMedicinesPanel({
       setMedicines,
       error => handleFirestoreError(error, OperationType.GET, 'medicines')
     );
-    return unsubscribe;
+    const stopHistory = subscribeToLocalCollection('purchases', setPurchases);
+    return () => { unsubscribe(); stopHistory(); };
   }, []);
 
   useEffect(() => {
@@ -142,14 +146,22 @@ export function SupplierMedicinesPanel({
 
   const supplierMedicines = useMemo(() => {
     const supplierName = supplier.name.trim().toLocaleLowerCase();
-    return medicines
+    return purchaseBatchOptions(medicines, purchases)
       .filter(medicine =>
         medicine.supplierId === supplier.id ||
         (!medicine.supplierId &&
           String(medicine.supplierName || '').trim().toLocaleLowerCase() === supplierName)
       )
       .sort((a, b) => String(a.name || '').localeCompare(String(b.name || '')));
-  }, [medicines, supplier.id, supplier.name]);
+  }, [medicines, purchases, supplier.id, supplier.name]);
+
+  useEffect(() => {
+    if (!purchasingMedicine || purchaseBatchMode !== 'existing') return;
+    const match = supplierMedicines.find(m => m.id === purchasingMedicine.id);
+    if (!match || (purchasingMedicine.batchNo && purchasingMedicine.batchNo !== match.batchNo)) return;
+    setPurchaseForm(prev => prev && ({ ...prev, batchNo: prev.batchNo || match.batchNo,
+      expiryDate: prev.expiryDate || match.expiryDate }));
+  }, [supplierMedicines, purchasingMedicine, purchaseBatchMode]);
 
   const handleSave = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -280,9 +292,11 @@ export function SupplierMedicinesPanel({
     setError('');
     try {
       const batch = writeBatch(db);
-      const batchTarget = await ensureMedicinePurchaseBatch(purchasingMedicine, {
+      const batchTarget = purchaseBatchMode === 'existing'
+        ? { medicineId: purchasingMedicine.id, created: false }
+        : await ensureMedicinePurchaseBatch(purchasingMedicine, {
         batchNo,
-        expiryDate: purchaseForm.expiryDate || purchasingMedicine.expiryDate || '',
+        expiryDate: purchaseForm.expiryDate || '',
         stock: totalUnitsAdded,
         bonusStockUnits: bonusUnits,
         unitsPerBox,
