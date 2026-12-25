@@ -20,7 +20,7 @@ export function Dashboard() {
   const todayStr = useClinicTodayKey();
   const [stats, setStats] = useState({
     todayAppointments: 0, newPatientsToday: 0, ipdCount: 0, pendingLab: 0,
-    lowStock: 0, expiringMeds: 0, totalPatients: 0,
+    lowStock: 0, expiringMeds: 0, verifyExpiry: 0, totalPatients: 0,
   });
   const [bills, setBills] = useState<any[]>([]);
   const [posSales, setPosSales] = useState<any[]>([]);
@@ -45,12 +45,13 @@ export function Dashboard() {
     const u5 = subscribeToMedicines(meds => {
       const lowStock = meds.filter(m => (m.stock || 0) <= (m.reorderLevel || (m.unitsPerBox || 1) * 2));
       const expiring = meds.filter(m => {
-        if (!m.expiryDate) return false;
+        if (!m.expiryDate || m.expiryReview || !(m.stock > 0)) return false;
         const days = differenceInCalendarDays(parseISO(String(m.expiryDate).slice(0, 10)), parseISO(todayStr));
         return days <= 30 && days >= 0;
       });
       setLowStockItems(lowStock.slice(0, 5));
-      setStats(p => ({ ...p, lowStock: lowStock.length, expiringMeds: expiring.length }));
+      setStats(p => ({ ...p, lowStock: lowStock.length, expiringMeds: expiring.length,
+        verifyExpiry: meds.filter(m => m.stock > 0 && m.expiryReview).length }));
     });
     const u6 = subscribeToLocalCollection('bills', records => {
       setBills(records as any[]);
@@ -136,6 +137,7 @@ export function Dashboard() {
       </div>
 
       {/* Alerts */}
+      {stats.verifyExpiry > 0 && allow('/reports') && <p className="text-amber-800">Verify expiry for {stats.verifyExpiry} batches in Reports → Expiring.</p>}
       {(stats.lowStock > 0 || stats.expiringMeds > 0) && (
         <div className="flex flex-wrap gap-3">
           {stats.lowStock > 0 && allow('/pharmacy') && (

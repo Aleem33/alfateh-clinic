@@ -1,3 +1,5 @@
+import { PurchaseTax, usePurchaseTax } from '../../components/PurchaseTax';
+import { allocateTaxes, editTaxes, payable } from '../../pos/lib/purchaseTax';
 import { purchaseBatchOptions } from '../../lib/purchaseBatchDetails';
 import { useState, useEffect, useRef, useMemo } from 'react';
 import { purchaseEditKey } from '../../lib/purchaseWriteGuard';
@@ -79,6 +81,7 @@ export function Pharmacy({
   canEditPurchases?: boolean;
 }) {
   const { alert } = useAppDialog();
+  const tax = usePurchaseTax();
   const purchaseWriteLock=useRef(false);
   const { categories } = useMedicineCategories();
   const [medicines, setMedicines]           = useState<any[]>([]);
@@ -217,7 +220,7 @@ export function Pharmacy({
     if (!canEditMedicines) return;
     const unitsPerBox = m.unitsPerBox || 1;
     setEditMedId(m.id);
-    setMedForm({ name: m.name, nameUrdu: m.nameUrdu || '', category: resolveMedicineCategory(categories, m.category || m.form), manufacturer: m.manufacturer || '', batchNo: m.batchNo || '', expiryDate: m.expiryDate || '', costPrice: String(m.costPrice || ''), retailPrice: String(m.retailPrice || m.price || ''), unitPrice: String(m.unitPrice || ''), unitsPerBox: String(unitsPerBox), stockBoxes: String(Math.floor((m.stock || 0) / unitsPerBox)), stockLoose: String((m.stock || 0) % unitsPerBox), reorderLevel: String(m.reorderLevel || '10'), supplierId: m.supplierId || '', supplierName: m.supplierName || '' });
+    setMedForm({ name: m.name, nameUrdu: m.nameUrdu || '', category: resolveMedicineCategory(categories, m.category || m.form), manufacturer: m.manufacturer || '', batchNo: m.batchNo || '', expiryDate: (m.recordedExpiry ?? m.expiryDate) || '', costPrice: String(m.costPrice || ''), retailPrice: String(m.retailPrice || m.price || ''), unitPrice: String(m.unitPrice || ''), unitsPerBox: String(unitsPerBox), stockBoxes: String(Math.floor((m.stock || 0) / unitsPerBox)), stockLoose: String((m.stock || 0) % unitsPerBox), reorderLevel: String(m.reorderLevel || '10'), supplierId: m.supplierId || '', supplierName: m.supplierName || '' });
     setError(''); setShowMedModal(true);
   };
 
@@ -303,6 +306,7 @@ export function Pharmacy({
           setError('This correction would make the linked batch stock negative.');
           return;
         }
+        const shares = editTaxes(purchases, editingPurchase, totalCost, tax.line, tax.bill);
         const editBatch = writePurchaseEditBatch(db,purchaseEditKey(editingPurchase));
         editBatch.update(doc(db, 'purchases', editingPurchase.id), {
           ...purchaseForm,
@@ -323,6 +327,7 @@ export function Pharmacy({
           unitsAdded,
           unitsPerBox,
           totalCost,
+          ...shares.get(editingPurchase.id),
           costPerBox,
           costPrice: costPerBox,
           costPricePerUnit,
@@ -330,6 +335,10 @@ export function Pharmacy({
           unitPrice,
           updatedAt: nowISO(),
         });
+        for (const [id, fields] of shares) {
+          if (id !== editingPurchase.id && (fields.billTaxValue || editingPurchase.billTaxValue))
+            editBatch.update(doc(db, 'purchases', id), { ...fields, updatedAt: nowISO() });
+        }
         editBatch.update(doc(db, 'medicines', med.id), {
           stock: increment(stockDelta),
           bonusStockUnits: increment(bonusDelta),
@@ -399,6 +408,7 @@ export function Pharmacy({
         unitsAdded,
         unitsPerBox,
         totalCost,
+        ...allocateTaxes([{ totalCost, lineTaxMode: tax.line.mode, lineTaxValue: tax.line.value }], tax.bill)[0],
         costPerBox,
         costPrice: costPerBox,
         costPricePerUnit,
@@ -430,6 +440,7 @@ export function Pharmacy({
       setError('The medicine batch linked to this purchase is not available.');
       return;
     }
+    tax.reset(purchase);
     setEditingPurchase(purchase);
     setPurchaseBatchMode('existing');
     setPurchaseForm({
@@ -506,7 +517,7 @@ export function Pharmacy({
           </p>
         </div>
         <div className="flex items-center gap-2">
-          <button onClick={() => { setEditingPurchase(null); setPurchaseBatchMode('existing'); setError(''); setShowPurchaseModal(true); }} className="flex items-center gap-2 border border-blue-600 text-blue-600 px-4 py-2 rounded-lg text-sm font-medium hover:bg-blue-50">
+          <button onClick={() => { setEditingPurchase(null); setPurchaseBatchMode('existing'); tax.reset(); setError(''); setShowPurchaseModal(true); }} className="flex items-center gap-2 border border-blue-600 text-blue-600 px-4 py-2 rounded-lg text-sm font-medium hover:bg-blue-50">
             <Plus className="w-4 h-4" /> New Purchase
           </button>
           <button onClick={() => { setEditMedId(null); setMedForm({ ...emptyMed, category: getDefaultMedicineCategory(categories) }); setError(''); setShowMedModal(true); }} className="flex items-center gap-2 bg-blue-600 text-white px-4 py-2 rounded-lg text-sm font-medium hover:bg-blue-700">
@@ -588,7 +599,7 @@ export function Pharmacy({
                     </td>
                     <td className="px-4 py-3 text-xs text-gray-500 font-mono">{m.batchNo || '—'}</td>
                     <td className="px-4 py-3 text-sm text-gray-500">
-                      <span className={isExpiring ? 'text-red-600 font-medium' : ''}>{formatDate(m.expiryDate)}</span>
+                      <span className={isExpiring ? 'text-red-600 font-medium' : ''}>{m.expiryReview ? 'Verify expiry: ' + m.expiryReview : formatDate(m.expiryDate)}</span>
                     </td>
                     <td className="px-4 py-3 text-sm text-gray-600">Rs. {m.costPrice || '—'}</td>
                     <td className="px-4 py-3 text-sm font-medium text-gray-800">Rs. {m.retailPrice || m.price}</td>
@@ -625,7 +636,7 @@ export function Pharmacy({
                     <td className="px-4 py-3 text-sm text-gray-600">{p.supplierName || '—'}</td>
                     <td className="px-4 py-3 text-sm text-gray-600">{p.paidUnits ?? p.totalUnitsAdded} / {p.bonusUnits || 0} units</td>
                     <td className="px-4 py-3 text-sm text-gray-600">Rs. {p.costPerBox}</td>
-                    <td className="px-4 py-3 text-sm font-medium text-gray-800">Rs. {p.totalCost?.toLocaleString()}</td>
+                    <td className="px-4 py-3 text-sm font-medium text-gray-800">Rs. {payable(p).toLocaleString()} {p.taxAmount > 0 && <small>incl. tax Rs {p.taxAmount}</small>}</td>
                     <td className="px-4 py-3 text-xs">
                       <p className="font-mono font-semibold text-gray-700">{getPurchaseBillNo(p)}</p>
                       {p.invoiceNo && <p className="text-gray-400">Supplier: {p.invoiceNo}</p>}
@@ -909,7 +920,7 @@ export function Pharmacy({
                         {searchMedicines(batches, medSearch).map(m => (
                           <button key={m.id} onClick={() => selectPurchaseMedicine(m)} className="w-full text-left px-3 py-2 hover:bg-blue-50 text-sm border-b last:border-0">
                             <span className="block font-medium text-gray-900">{m.name}</span>
-                            <span className="block text-xs text-gray-500">{m.category || m.form || 'Medicine'} • {m.supplierName || 'No supplier'} • Batch: {m.batchNo || 'Not recorded'} • Expiry: {m.expiryDate || 'Check packaging'} • Stock: {m.stock || 0}</span>
+                            <span className="block text-xs text-gray-500">{m.category || m.form || 'Medicine'} • {m.supplierName || 'No supplier'} • Batch: {m.batchNo || 'Not recorded'} • Expiry: {m.expiryReview ? 'Verify: ' + m.expiryReview : m.expiryDate || 'Check packaging'} • Stock: {m.stock || 0}</span>
                           </button>
                         ))}
                       </div>
@@ -989,9 +1000,10 @@ export function Pharmacy({
                   </div>
                 </div>
               )}
+              <PurchaseTax tax={tax} base={getPurchaseTotalCost()} others={editingPurchase ? purchases.filter(p => editingPurchase.invoiceId && p.invoiceId === editingPurchase.invoiceId && p.id !== editingPurchase.id) : []} />
               {purchaseForm.costPerBox && (
                 <div className="bg-blue-50 rounded-lg p-3 text-sm">
-                  <span className="text-blue-600">Supplier Payable: </span>
+                  <span className="text-blue-600">Line subtotal: </span>
                   <span className="font-bold text-blue-800">
                     Rs. {getPurchaseTotalCost().toLocaleString()}
                   </span>

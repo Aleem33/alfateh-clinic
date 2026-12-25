@@ -75,7 +75,7 @@ export function Reports() {
   const totalProfit = financials.netProfit;
 
   const nextMonth         = addDays(parseISO(todayKey), 30);
-  const expiringMedicines = medicines.filter(m => m.expiryDate && isBefore(new Date(m.expiryDate), nextMonth));
+  const expiringMedicines = medicines.filter(m => m.stock > 0 && (m.expiryReview || (m.expiryDate && isBefore(new Date(m.expiryDate), nextMonth))));
   const lowStockMedicines = medicines.filter(m => m.stock <= (m.unitsPerBox || 1) * 2);
 
   const customerSales = filteredSales.filter(s => s.customerType === 'customer' || !s.customerType);
@@ -289,7 +289,7 @@ export function Reports() {
               <div key={m.id} className="flex justify-between items-center py-1.5 border-b border-gray-100 last:border-0">
                 <span className="text-sm font-medium text-gray-700 truncate mr-2">{m.name}</span>
                 <span className="text-orange-600 font-medium text-xs shrink-0 bg-orange-50 px-2 py-0.5 rounded">
-                  {m.expiryDate ? format(new Date(m.expiryDate), 'MMM dd, yyyy') : 'N/A'}
+                  {m.expiryReview ? 'Verify expiry: ' + m.expiryReview : m.expiryDate ? format(new Date(m.expiryDate), 'MMM dd, yyyy') : 'N/A'}
                 </span>
               </div>
             ))}

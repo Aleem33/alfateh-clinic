@@ -148,7 +148,7 @@ export function Reports() {
   // Expiry tracking
   const todayCalendarDate = parseISO(todayKey);
   const expiryItems = medicines
-    .filter(m => m.expiryDate)
+    .filter(m => m.stock > 0 && m.expiryDate && !m.expiryReview)
     .map(m => {
       const daysLeft = differenceInDays(parseISO(m.expiryDate), todayCalendarDate);
       return { ...m, daysLeft };
@@ -216,7 +216,7 @@ export function Reports() {
           m.name,
           m.category || m.form || '',
           m.batchNo || '',
-          m.expiryDate || '',
+          m.expiryReview ? 'Verify expiry: ' + m.expiryReview : m.expiryDate || '',
           stock,
           cost,
           Number(m.retailPrice || m.price) || 0,
@@ -589,6 +589,8 @@ export function Reports() {
 
       {/* ── EXPIRY TRACKING ── */}
       {tab === 'expiry' && (<>
+        {medicines.filter(m => m.stock > 0 && m.expiryReview).map(m =>
+          <p key={m.id} className="text-amber-800 text-sm">Verify expiry: {m.name} · {m.batchNo || 'No batch'} · {m.expiryReview}</p>)}
         <div className="grid grid-cols-3 gap-4">
           <StatCard label="Expiring ≤ 30 days"  value={expiryItems.filter(m => m.daysLeft <= 30).length}  color="text-red-600" icon={AlertCircle} />
           <StatCard label="Expiring ≤ 60 days"  value={expiryItems.filter(m => m.daysLeft <= 60).length}  color="text-orange-600" icon={AlertCircle} />

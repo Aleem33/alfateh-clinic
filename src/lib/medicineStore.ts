@@ -1,4 +1,5 @@
 import type { Unsubscribe } from 'firebase/firestore';
+import { withExpiryHistory } from './purchaseBatchDetails';
 import { subscribeToLocalCollection } from './collectionRepository';
 import { indexMedicine, partitionMedicines, type MedicineRecord } from './medicineIndex';
 
@@ -36,19 +37,35 @@ function startListener() {
   if (localUnsubscribe) return;
   // The complete mirror is the operational source in both rollout stages.
   // Firestore's own cache can evict documents and is not a complete inventory.
-  localUnsubscribe = subscribeToLocalCollection(
+  let inventory: MedicineRecord[] | undefined;
+  let history: Record<string, any>[] = [];
+  const publish = () => {
+    if (!inventory) return;
+    cachedAllMedicines = withExpiryHistory(inventory, history);
+    hasLoaded = true;
+    fromCache = true;
+    notifySubscribers();
+  };
+  const stopPurchases = subscribeToLocalCollection('purchases', records => {
+    history = records;
+    publish();
+  }, error => {
+    history = [];
+    publish();
+    for (const subscriber of subscribers) subscriber.onError?.(error);
+  });
+  const stopMedicines = subscribeToLocalCollection(
     'medicines',
     records => {
-      cachedAllMedicines = records.map(item => indexMedicine(item));
-      hasLoaded = true;
-      fromCache = true;
-      notifySubscribers();
+      inventory = records.map(item => indexMedicine(item));
+      publish();
     },
     error => {
       for (const subscriber of subscribers) subscriber.onError?.(error);
     },
     { includeDeleted: false },
   );
+  localUnsubscribe = () => { stopMedicines(); stopPurchases(); };
 }
 
 function stopListenerWhenIdle() {

@@ -11,11 +11,11 @@ export function PurchaseReports({ records, period }: { records: any[]; period: s
   const summaries = view === 'detail' ? [] : summarizePurchases(lines, view);
   const totals = lines.reduce((sum, line) => ({ paid: sum.paid + line.paid, bonus: sum.bonus + line.bonus, total: sum.total + line.total, payable: sum.payable + line.payable }), { paid: 0, bonus: 0, total: 0, payable: 0 });
   const headers = view === 'detail'
-    ? ['Date', 'Invoice / Record', 'Medicine', 'Supplier', 'Batch', 'Paid Units', 'Bonus Units', 'Received Units', 'Cost/Box', 'Supplier Payable']
-    : [view === 'medicine' ? 'Medicine / Batch' : view === 'supplier' ? 'Supplier' : 'Invoice', 'Details', 'Purchase Lines', 'Paid Units', 'Bonus Units', 'Received Units', 'Supplier Payable'];
+    ? ['Date', 'Invoice / Record', 'Medicine', 'Supplier', 'Batch', 'Paid Units', 'Bonus Units', 'Received Units', 'Cost/Box', 'Tax', 'Supplier Payable']
+    : [view === 'medicine' ? 'Medicine / Batch' : view === 'supplier' ? 'Supplier' : 'Invoice', 'Details', 'Purchase Lines', 'Paid Units', 'Bonus Units', 'Received Units', 'Tax', 'Supplier Payable'];
   const rows = view === 'detail'
-    ? lines.map(l => [l.date || 'N/A', l.invoice, l.medicine, l.supplier, l.batch, l.paid, l.bonus, l.total, l.cost.toFixed(2), l.payable.toFixed(2)])
-    : summaries.map(l => [l.label, l.detail, l.lines, l.paid, l.bonus, l.total, l.payable.toFixed(2)]);
+    ? lines.map(l => [l.date || 'N/A', l.invoice, l.medicine, l.supplier, l.batch, l.paid, l.bonus, l.total, l.cost.toFixed(2), l.tax.toFixed(2), l.payable.toFixed(2)])
+    : summaries.map(l => [l.label, l.detail, l.lines, l.paid, l.bonus, l.total, l.tax.toFixed(2), l.payable.toFixed(2)]);
   const exportReport = async (pdf: boolean) => {
     setError('');
     try {

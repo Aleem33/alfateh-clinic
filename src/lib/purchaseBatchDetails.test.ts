@@ -16,11 +16,11 @@ describe('existing purchase batches', () => {
     expect(purchaseBatchOptions([saved], [
       { ...line, medicineId: 'two' }, { ...line, supplierId: 't' },
       { ...line, deleted: true }, { ...line, batchNo: '001B' }
-    ])).toEqual([saved]);
+    ])).toEqual([{ ...saved, expiryReview: 'Supplier differs from purchase history' }]);
   });
   it('never guesses between conflicting dates or batches', () => {
     expect(purchaseBatchOptions([med], [line, { ...line, expiryDate: '2029-04-12' }])[0].expiryDate).toBe('');
-    expect(purchaseBatchOptions([med], [line, { ...line, batchNo: '002' }])).toEqual([med]);
+    expect(purchaseBatchOptions([med], [line, { ...line, batchNo: '002' }])[0]).toMatchObject({ ...med, expiryReview: 'Multiple batch numbers' });
   });
   it('keeps recorded expiry and date-only semantics', () => {
     const saved = { ...med, batchNo: '001A', expiryDate: '2029-03-01T00:00:00+05:00' };

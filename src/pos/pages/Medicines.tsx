@@ -184,7 +184,7 @@ export function Medicines({ canEdit = false, canArchive = false }: { canEdit?: b
       unitPrice:   (med.unitPrice   || med.price || 0).toString(),
       stockBoxes:  Math.floor((med.stock || 0) / unitsPerBox).toString(),
       stockLoose:  ((med.stock || 0) % unitsPerBox).toString(),
-      expiryDate:  med.expiryDate || '', batchNo: med.batchNo || '',
+      expiryDate:  (med.recordedExpiry ?? med.expiryDate) || '', batchNo: med.batchNo || '',
       supplierId:  med.supplierId || '', supplierName: med.supplierName || '',
     });
     setEditingId(med.id); setShowInlineSupplier(false); setFormError(''); setIsModalOpen(true);
@@ -435,7 +435,7 @@ export function Medicines({ canEdit = false, canArchive = false }: { canEdit?: b
                   {med.unitsPerBox > 1 && <span className="text-blue-400"> · {formatCurrency(med.unitPrice || med.price)}/unit</span>}
                 </span>
                 <span className={`px-2 py-1 rounded-full text-xs font-medium ${isExpiringSoon(med.expiryDate) ? 'bg-red-50 text-red-600' : 'bg-gray-100 text-gray-500'}`}>
-                  Exp: {med.expiryDate ? format(new Date(med.expiryDate), 'MMM yyyy') : 'N/A'}
+                  {med.expiryReview && <strong className="block text-amber-800">Verify expiry: {med.expiryReview}</strong>} Exp: {med.expiryDate ? format(new Date(med.expiryDate), 'MMM yyyy') : 'N/A'}
                 </span>
               </div>
             </div>
@@ -480,6 +480,7 @@ export function Medicines({ canEdit = false, canArchive = false }: { canEdit?: b
                       <span className={isExpiringSoon(med.expiryDate) ? 'text-red-600 font-medium' : 'text-gray-600'}>
                         {med.expiryDate ? format(new Date(med.expiryDate), 'MMM dd, yyyy') : 'N/A'}
                       </span>
+                      {med.expiryReview && <strong className="text-xs text-amber-800">Verify expiry: {med.expiryReview}</strong>}
                       {isExpiringSoon(med.expiryDate) && <AlertCircle className="w-4 h-4 text-red-500" />}
                     </div>
                   </td>

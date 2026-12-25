@@ -10,7 +10,7 @@ export function expiryInput(value: unknown): string {
   return Number.isFinite(date.getTime()) && date.toISOString().startsWith(day) ? day : '';
 }
 
-// Purchase-only projection. Never amend inventory or use a name to infer a batch.
+// Join on document identity, never a medicine name.
 export function purchaseBatchOptions(medicines: MedicineRecord[], purchases: Row[]) {
   const history = new Map<string, Row[]>();
   for (const p of purchases) {
@@ -22,17 +22,35 @@ export function purchaseBatchOptions(medicines: MedicineRecord[], purchases: Row
   return medicines.map(m => {
     const saved = batch(m.batchNo);
     const savedDate = expiryInput(m.expiryDate);
-    if (saved && savedDate && saved === m.batchNo && savedDate === m.expiryDate) return m;
     const rows = (history.get(m.id) ?? []).filter(p =>
       (!m.supplierId || !p.supplierId || m.supplierId === p.supplierId) &&
       (!saved || batch(p.batchNo).toLowerCase() === saved.toLowerCase()));
     const numbers = new Set(rows.map(p => batch(p.batchNo).toLowerCase()).filter(Boolean));
     const batchNo = saved || (numbers.size === 1 ? batch(rows.find(p => batch(p.batchNo))?.batchNo) : '');
-    const dates = new Set(rows.filter(p => batch(p.batchNo).toLowerCase() === batchNo.toLowerCase())
-      .map(p => expiryInput(p.expiryDate)).filter(Boolean));
-    const expiryDate = savedDate || (!m.expiryDate && numbers.size <= 1 && dates.size === 1
+    const matching = rows.filter(p => batch(p.batchNo).toLowerCase() === batchNo.toLowerCase());
+    const dates = new Set(matching.map(p => expiryInput(p.expiryDate)).filter(Boolean));
+    if (savedDate) dates.add(savedDate);
+    const invalid = [m, ...matching].some(p => p.expiryDate && !expiryInput(p.expiryDate));
+    const supplierMismatch = !savedDate && !dates.size && history.get(m.id)?.some(p =>
+      p.expiryDate && m.supplierId && p.supplierId && m.supplierId !== p.supplierId &&
+      saved.toLowerCase() === batch(p.batchNo).toLowerCase());
+    const warning = supplierMismatch ? 'Supplier differs from purchase history'
+      : numbers.size > 1 ? 'Multiple batch numbers'
+      : dates.size > 1 || invalid ? [...dates, ...(invalid ? ['Invalid date'] : [])].sort().join(' / ') : '';
+    const expiryDate = savedDate || (!warning && dates.size === 1
       ? [...dates][0] : '');
+    if (warning) return { ...m, batchNo, expiryDate, expiryReview: warning };
     if (batchNo === m.batchNo) return expiryDate === m.expiryDate ? m : { ...m, expiryDate };
     return indexMedicine({ ...m, batchNo, expiryDate, __searchText: undefined, __medicineKey: undefined });
+  });
+}
+
+// Do not change inventory identity or persist projected fields in medicine edits.
+export function withExpiryHistory(medicines: MedicineRecord[], purchases: Row[]) {
+  return purchaseBatchOptions(medicines, purchases).map((view, i) => {
+    const original = medicines[i];
+    if (original.expiryDate === view.expiryDate && !view.expiryReview) return original;
+    return { ...original, expiryDate: view.expiryDate, expiryReview: view.expiryReview || '',
+      recordedExpiry: original.expiryDate ?? '' };
   });
 }

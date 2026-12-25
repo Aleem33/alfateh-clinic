@@ -1,5 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { collection, doc, increment, writeBatch, writePurchaseEditBatch } from '@/lib/firestore';
+import { PurchaseTax, usePurchaseTax } from '../../components/PurchaseTax';
+import { allocateTaxes, editTaxes, payable } from '../../pos/lib/purchaseTax';
 import { purchaseBatchOptions } from '../../lib/purchaseBatchDetails';
 import { purchaseEditKey } from '../../lib/purchaseWriteGuard';
 import { db, auth, handleFirestoreError, OperationType } from '../../firebase';
@@ -32,6 +34,7 @@ const emptyPurchaseForm = () => ({
 
 
 export function Purchases({ canEdit = false }: { canEdit?: boolean }) {
+  const tax = usePurchaseTax();
   const purchaseWriteLock=React.useRef(false);
   const [medicines, setMedicines] = useState<any[]>([]);
   const [suppliers, setSuppliers] = useState<any[]>([]);
@@ -86,7 +89,7 @@ export function Purchases({ canEdit = false }: { canEdit?: boolean }) {
   const todaySummary = todayPurchases.reduce((summary, purchase) => ({
     lines: summary.lines + 1,
     units: summary.units + Number(purchase.totalUnitsAdded ?? purchase.unitsAdded ?? 0),
-    payable: summary.payable + Number(purchase.totalCost || 0),
+    payable: summary.payable + payable(purchase),
   }), { lines: 0, units: 0, payable: 0 });
 
   const batches = React.useMemo(() => purchaseBatchOptions(medicines, purchases), [medicines, purchases]);
@@ -180,6 +183,7 @@ export function Purchases({ canEdit = false }: { canEdit?: boolean }) {
       retailPrice: Number.isFinite(retailPrice) ? retailPrice : 0,
       unitPrice: Number.isFinite(unitPrice) ? unitPrice : 0,
       ...quantities,
+      ...allocateTaxes([{ totalCost: quantities.totalCost, lineTaxMode: tax.line.mode, lineTaxValue: tax.line.value }], { mode: 'rs', value: '' })[0],
     };
     if (!skipBatchValidation && hasDuplicatePurchaseInvoiceLine(invoiceLines, line)) {
       throw new Error('This medicine batch is already in the purchase bill. Remove that line first if you need to replace it.');
@@ -208,6 +212,7 @@ export function Purchases({ canEdit = false }: { canEdit?: boolean }) {
       try {
         const line = buildPurchaseLine();
         setInvoiceLines(previous => hasDuplicatePurchaseInvoiceLine(previous,line) ? previous : [...previous, line]);
+        tax.setLine({ mode: 'rs', value: '' });
         resetCurrentLine();
       } catch (error) {
         setFormError(error instanceof Error ? error.message : 'Unable to add this purchase line.');
@@ -220,6 +225,7 @@ export function Purchases({ canEdit = false }: { canEdit?: boolean }) {
     try {
       if (!returnsReady) throw new Error('Purchase return history is still loading. Wait before editing this purchase; existing entries are preserved.');
       const line = buildPurchaseLine(true);
+      const shares = editTaxes(purchases, editingPurchase, line.totalCost, tax.line, tax.bill);
       const returnError = validatePurchaseEditAgainstReturns(editingPurchase, line, purchaseReturns);
       if (returnError) { setFormError(returnError); return; }
       if (line.unitsPerBox !== Math.max(1, Number(selectedMedicine.unitsPerBox || 1))) {
@@ -272,12 +278,13 @@ export function Purchases({ canEdit = false }: { canEdit?: boolean }) {
         batchNo: line.batchNo,
         expiryDate: line.expiryDate,
         ...sharedInvoiceUpdate,
+        ...shares.get(editingPurchase.id),
         totalCost: line.totalCost,
       });
       if (editingPurchase.invoiceId) {
         purchases.filter(purchase => purchase.id !== editingPurchase.id
           && purchase.invoiceId === editingPurchase.invoiceId).forEach(purchase => {
-          batch.update(doc(db, 'purchases', purchase.id), sharedInvoiceUpdate);
+          batch.update(doc(db, 'purchases', purchase.id), { ...sharedInvoiceUpdate, ...shares.get(purchase.id) });
         });
       }
       batch.update(doc(db, 'medicines', line.medicineId), {
@@ -305,6 +312,7 @@ export function Purchases({ canEdit = false }: { canEdit?: boolean }) {
     setFormError('');
     try {
       const timestamp = (await getTrustedClockReading()).nowIso;
+      const taxes = allocateTaxes(invoiceLines, tax.bill);
       const invoiceId = doc(collection(db, 'purchases')).id;
       const purchaseBillNo = getNextPurchaseBillNo();
       const batch = writeBatch(db);
@@ -355,6 +363,7 @@ export function Purchases({ canEdit = false }: { canEdit?: boolean }) {
           invoiceNo: formData.invoiceNo.trim(),
           supplierInvoiceNo: formData.invoiceNo.trim(),
           totalCost: line.totalCost,
+          ...taxes[index],
           date: formData.date || today(),
           addedBy: auth.currentUser?.uid || 'unknown',
           createdAt: timestamp,
@@ -390,6 +399,7 @@ export function Purchases({ canEdit = false }: { canEdit?: boolean }) {
       return;
     }
     const unitsPerBox = Math.max(1, Number(purchase.unitsPerBox || medicine.unitsPerBox || 1));
+    tax.reset(purchase);
     setEditingPurchase(purchase);
     setPurchaseBatchMode('existing');
     setSelectedMedicine(medicine);
@@ -448,7 +458,7 @@ export function Purchases({ canEdit = false }: { canEdit?: boolean }) {
       {/* Header */}
       <div className="flex justify-between items-center gap-3">
         <h1 className="text-xl md:text-2xl font-bold text-gray-900">Purchases</h1>
-        <button onClick={() => { setEditingPurchase(null); setInvoiceLines([]); setFormData(emptyPurchaseForm()); setPurchaseBatchMode('existing'); setFormError(''); setIsModalOpen(true); }}
+        <button onClick={() => { tax.reset(); setEditingPurchase(null); setInvoiceLines([]); setFormData(emptyPurchaseForm()); setPurchaseBatchMode('existing'); setFormError(''); setIsModalOpen(true); }}
           className="bg-blue-600 text-white px-3 py-2 md:px-4 rounded-lg flex items-center gap-2 hover:bg-blue-700 text-sm font-medium shrink-0">
           <PackagePlus className="w-4 h-4" />
           <span className="hidden sm:inline">Record Purchase</span>
@@ -501,7 +511,7 @@ export function Purchases({ canEdit = false }: { canEdit?: boolean }) {
                   <p className="font-semibold text-gray-900">{p.medicineName}</p>
                   <p className="text-xs text-gray-400">{historyDateKey(p) || 'N/A'}</p>
                 </div>
-                <span className="text-sm font-bold text-gray-900 shrink-0">{formatCurrency(p.totalCost)}</span>
+                <span className="text-sm font-bold text-gray-900 shrink-0">{formatCurrency(payable(p))}</span>
               </div>
               <div className="flex flex-wrap gap-2 text-xs">
                 <span className="flex items-center gap-1 text-gray-500">
@@ -564,7 +574,7 @@ export function Purchases({ canEdit = false }: { canEdit?: boolean }) {
                     </p>
                   </td>
                   <td className="p-4 text-gray-600">{formatCurrency(p.costPrice)}</td>
-                  <td className="p-4 font-medium text-gray-900">{formatCurrency(p.totalCost)}</td>
+                  <td className="p-4 font-medium text-gray-900">{formatCurrency(payable(p))}</td>
                   {canEdit && (
                     <td className="p-4 text-right">
                       <button type="button" onClick={() => openEditPurchase(p)} title="Edit purchase" className="p-2 text-blue-600 hover:bg-blue-50 rounded-lg">
@@ -612,14 +622,14 @@ export function Purchases({ canEdit = false }: { canEdit?: boolean }) {
                       <p className="text-sm font-bold text-indigo-900">Purchase Bill - {invoiceLines.length} medicine{invoiceLines.length === 1 ? '' : 's'}</p>
                       <p className="text-xs text-indigo-600">Supplier and date apply to every line.</p>
                     </div>
-                    <strong className="text-indigo-900">{formatCurrency(invoiceLines.reduce((sum, line) => sum + line.totalCost, 0))}</strong>
+                    <strong className="text-indigo-900">Subtotal {formatCurrency(invoiceLines.reduce((sum, line) => sum + line.totalCost, 0))}</strong>
                   </div>
                   <div className="divide-y divide-indigo-100 max-h-52 overflow-y-auto bg-white/70">
                     {invoiceLines.map(line => (
                       <div key={line.id} className="px-3 py-2.5 flex items-center justify-between gap-3">
                         <div className="min-w-0">
                           <p className="text-sm font-semibold text-gray-900 truncate">{line.medicineName}</p>
-                          <p className="text-xs text-gray-500">Batch {line.batchNo || 'N/A'} · Paid {line.paidUnits} + Bonus {line.bonusUnits} = {line.totalUnits} units · Payable {formatCurrency(line.totalCost)}</p>
+                          <p className="text-xs text-gray-500">Batch {line.batchNo || 'N/A'} · Paid {line.paidUnits} + Bonus {line.bonusUnits} = {line.totalUnits} units · Subtotal {formatCurrency(line.totalCost)} · Line tax {formatCurrency(line.lineTaxAmount)}</p>
                         </div>
                         <button type="button" onClick={() => setInvoiceLines(previous => previous.filter(item => item.id !== line.id))}
                           className="p-1.5 text-red-500 hover:bg-red-50 rounded-lg" title="Remove from purchase bill">
@@ -656,7 +666,7 @@ export function Purchases({ canEdit = false }: { canEdit?: boolean }) {
                         <button key={med.id} type="button" onClick={() => handleSelectMedicine(med)}
                           className="w-full text-left px-4 py-2.5 hover:bg-blue-50 border-b border-gray-100 last:border-0">
                           <p className="font-medium text-gray-900">{med.name}</p>
-                          <p className="text-xs text-gray-500">{med.form} • {med.supplierName || 'No supplier'} • Stock: {formatStock(med.stock, med.unitsPerBox)} • Batch: {med.batchNo || 'Not recorded'} • Expiry: {med.expiryDate || 'Check packaging'}</p>
+                          <p className="text-xs text-gray-500">{med.form} • {med.supplierName || 'No supplier'} • Stock: {formatStock(med.stock, med.unitsPerBox)} • Batch: {med.batchNo || 'Not recorded'} • Expiry: {med.expiryReview ? 'Verify: ' + med.expiryReview : med.expiryDate || 'Check packaging'}</p>
                         </button>
                       ))}
                     </div>
@@ -814,6 +824,9 @@ export function Purchases({ canEdit = false }: { canEdit?: boolean }) {
                 </div>
               </div>
 
+              <PurchaseTax tax={tax} showLine={Boolean(selectedMedicine)}
+                base={calculatePurchaseQuantities(formData.boxesPurchased, formData.looseUnitsPurchased, formData.unitsPerBox, formData.costPrice).totalCost}
+                others={editingPurchase ? purchases.filter(p => editingPurchase.invoiceId && p.invoiceId === editingPurchase.invoiceId && p.id !== editingPurchase.id) : invoiceLines} />
               {/* Notes */}
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-1">Notes (optional)</label>

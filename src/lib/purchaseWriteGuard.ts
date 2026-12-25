@@ -10,5 +10,6 @@ export function purchaseEditKey(purchase:Record<string,any>) {
 
 export function purchasePayload(data:Record<string,any>) {
   const fields=['medicineId','medicineName','supplierId','supplierName','boxesPurchased','looseUnitsPurchased','paidUnits','bonusUnits','totalUnitsAdded','unitsPerBox','costPrice','costPerBox','costPricePerUnit','retailPrice','unitPrice','batchNo','expiryDate','totalCost','date','invoiceNo','supplierInvoiceNo','notes'];
+  if (data.lineTaxValue || data.billTaxValue) fields.push('lineTaxMode','lineTaxValue','billTaxMode','billTaxValue','taxAmount');
   return JSON.stringify(fields.map(key=>[key,data[key] ?? null]));
 }

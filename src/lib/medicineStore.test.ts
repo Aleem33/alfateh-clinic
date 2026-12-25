@@ -20,6 +20,20 @@ afterEach(async () => {
 });
 
 describe('complete medicine mirror', () => {
+  it('refreshes projected expiry after purchases arrive without changing identity or stock', async () => {
+    await upsertLocalRecords('medicines', [{ id: 'm', data: { name: 'Test', stock: 7, batchNo: 'A', expiryDate: '' } }], complete);
+    const receive = vi.fn();
+    unsubscribers.push(subscribeToMedicines(receive));
+    await vi.waitFor(() => expect(receive).toHaveBeenCalled());
+    await upsertLocalRecords('purchases', [{ id: 'p', data: { medicineId: 'm', batchNo: 'A', expiryDate: '2027-04-01' } }], complete);
+    await vi.waitFor(() => expect(receive).toHaveBeenLastCalledWith([expect.objectContaining({
+      id: 'm', stock: 7, expiryDate: '2027-04-01', recordedExpiry: '',
+    })]));
+    await upsertLocalRecords('purchases', [{ id: 'q', data: { medicineId: 'm', batchNo: 'A', expiryDate: '2028-04-01' } }], complete);
+    await vi.waitFor(() => expect(receive).toHaveBeenLastCalledWith([expect.objectContaining({
+      id: 'm', stock: 7, expiryDate: '', expiryReview: '2027-04-01 / 2028-04-01',
+    })]));
+  });
   it('keeps every batch visible after a partial offline SDK cache update', async () => {
     await upsertLocalRecords('medicines', [
       { id: 'batch-a', data: { name: 'Medicine', batchNo: 'A', stock: 10 } },

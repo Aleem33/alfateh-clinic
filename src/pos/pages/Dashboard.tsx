@@ -24,6 +24,7 @@ export function Dashboard() {
   const [salesData, setSalesData] = useState<any[]>([]);
   const [sales, setSales] = useState<any[]>([]);
   const [saleReturns, setSaleReturns] = useState<any[]>([]);
+  const [review, setReview] = useState<any[]>([]);
   const [expiringMedicines, setExpiringMedicines] = useState<any[]>([]);
   const [showExpiryList, setShowExpiryList] = useState(false);
 
@@ -32,7 +33,7 @@ export function Dashboard() {
       let lowStockCount = 0;
       let inStockCount = 0;
       let stockValue = 0;
-      const expiring = expiringStockWithinSixMonths(medicines, todayStr);
+      const expiring = expiringStockWithinSixMonths(medicines.filter(m => !m.expiryReview), todayStr);
       medicines.forEach(data => {
         const stock = Number(data.stock || 0);
         if (stock > 0) inStockCount++;
@@ -42,6 +43,7 @@ export function Dashboard() {
 
       setStats(prev => ({ ...prev, lowStock: lowStockCount, expiringSoon: expiring.length, totalMedicines: inStockCount, totalStockValue: stockValue }));
       setExpiringMedicines(expiring);
+      setReview(medicines.filter(m => m.stock > 0 && m.expiryReview));
     }, (error) => handleFirestoreError(error, OperationType.GET, 'medicines'));
 
     const unsubSales = subscribeToSales(setSales, error => handleFirestoreError(error, OperationType.GET, 'sales'));
@@ -111,6 +113,10 @@ export function Dashboard() {
     <div className="space-y-6">
       <h1 className="text-2xl font-bold text-gray-900">Dashboard</h1>
 
+      {review.length > 0 && <details className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm">
+        <summary className="cursor-pointer font-semibold text-amber-900">Verify expiry on packaging · {review.length} in-stock batches</summary>
+        <div className="max-h-60 overflow-auto">{review.map(m => <p key={m.id} className="py-1">{m.name} · {m.supplierName || 'No supplier'} · Batch {m.batchNo || 'not recorded'} — {m.expiryReview}</p>)}</div>
+      </details>}
       {/* Stat Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-5 gap-4">
         {statCards.map((card) => (
@@ -159,7 +165,7 @@ export function Dashboard() {
                       <td className="px-4 py-3 text-sm text-gray-600">{medicine.supplierName || 'No supplier'}</td>
                       <td className="px-4 py-3 text-sm font-mono text-gray-600">{medicine.batchNo || 'N/A'}</td>
                       <td className="px-4 py-3 text-sm text-gray-600">{medicine.stock || 0}</td>
-                      <td className="px-4 py-3 text-sm font-semibold text-red-600">{format(new Date(medicine.expiryDate), 'MMM dd, yyyy')}</td>
+                      <td className="px-4 py-3 text-sm font-semibold text-red-600">{format(new Date(medicine.expiryDate), 'MMM dd, yyyy')}{medicine.expiryReview && ' · Verify expiry'}</td>
                     </tr>
                   ))}
                 </tbody>

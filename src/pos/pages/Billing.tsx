@@ -1112,7 +1112,7 @@ export function Billing() {
                         <span className="text-sm font-semibold text-blue-700">{formatStock(batch.stock, batch.unitsPerBox)}</span>
                       </div>
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-5 gap-y-1 mt-2 text-xs text-gray-600">
-                        <span>Expiry: <strong className="text-gray-900">{batch.expiryDate ? format(new Date(batch.expiryDate), 'MMM dd, yyyy') : 'N/A'}</strong></span>
+                        <span>{batch.expiryReview && <b className="text-amber-800">Verify expiry: {batch.expiryReview} · </b>}Expiry: <strong className="text-gray-900">{batch.expiryDate ? format(new Date(batch.expiryDate), 'MMM dd, yyyy') : 'N/A'}</strong></span>
                         <span>Supplier: <strong className="text-gray-900">{batch.supplierName || 'No supplier'}</strong></span>
                         <span>Cost / Box: <strong className="text-gray-900">{formatCurrency(batch.costPrice || 0)}</strong></span>
                         <span>Retail / Box: <strong className="text-blue-700">{formatCurrency(getBoxPrice(batch))}</strong></span>

@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Edit2, Eye, FileText, Search, X } from 'lucide-react';
 import { formatCurrency } from '../lib/utils';
+import { payable } from '../lib/purchaseTax';
 import { groupPurchaseInvoices, type PurchaseInvoiceSummary } from '../lib/purchaseReporting';
 
 export function PurchaseInvoiceHistory({ records, canEdit, onEdit }: {
@@ -66,7 +67,7 @@ export function PurchaseInvoiceHistory({ records, canEdit, onEdit }: {
         </div>
         <div className="overflow-auto flex-1">
           <table className="w-full text-sm">
-            <thead className="bg-gray-50 sticky top-0"><tr>{['Medicine', 'Batch', 'Paid', 'Bonus', 'Received', 'Cost/Box', 'Payable', ...(canEdit ? ['Action'] : [])].map(label => <th key={label} className="p-3 text-left whitespace-nowrap">{label}</th>)}</tr></thead>
+            <thead className="bg-gray-50 sticky top-0"><tr>{['Medicine', 'Batch', 'Paid', 'Bonus', 'Received', 'Cost/Box', 'Tax (line + bill share)', 'Payable', ...(canEdit ? ['Action'] : [])].map(label => <th key={label} className="p-3 text-left whitespace-nowrap">{label}</th>)}</tr></thead>
             <tbody className="divide-y">{selected.records.map(record => <tr key={record.id}>
               <td className="p-3 font-medium">{record.medicineName || 'Unknown medicine'}{record.expiryDate && <p className="text-xs text-gray-400">Expiry {record.expiryDate}</p>}</td>
               <td className="p-3 font-mono text-xs">{record.batchNo || 'N/A'}</td>
@@ -74,7 +75,8 @@ export function PurchaseInvoiceHistory({ records, canEdit, onEdit }: {
               <td className="p-3">{record.bonusUnits || 0}</td>
               <td className="p-3">{record.totalUnitsAdded ?? record.unitsAdded ?? 0}</td>
               <td className="p-3">{formatCurrency(record.costPrice ?? record.costPerBox ?? 0)}</td>
-              <td className="p-3 font-semibold">{formatCurrency(record.totalCost || 0)}</td>
+              <td className="p-3 font-semibold">{formatCurrency(record.lineTaxAmount || 0)} + {formatCurrency(record.billTaxAmount || 0)}</td>
+              <td className="p-3 font-semibold">{formatCurrency(payable(record))}</td>
               {canEdit && <td className="p-3"><button type="button" onClick={() => { setSelected(null); onEdit(record); }} className="inline-flex items-center gap-1 text-blue-600 font-medium"><Edit2 className="w-4 h-4" /> Edit</button></td>}
             </tr>)}</tbody>
           </table>
@@ -83,6 +85,7 @@ export function PurchaseInvoiceHistory({ records, canEdit, onEdit }: {
           <div><p className="text-gray-500">Medicine items</p><p className="font-bold">{selected.lineCount}</p></div>
           <div><p className="text-gray-500">Paid units</p><p className="font-bold">{selected.paidUnits}</p></div>
           <div><p className="text-gray-500">Bonus / received</p><p className="font-bold">{selected.bonusUnits} / {selected.receivedUnits}</p></div>
+          <div><p className="text-gray-500">Total tax</p>{formatCurrency(selected.records.reduce((sum,r) => sum + Number(r.taxAmount || 0), 0))}</div>
           <div><p className="text-gray-500">Supplier payable</p><p className="font-bold">{formatCurrency(selected.payable)}</p></div>
         </div>
       </div>

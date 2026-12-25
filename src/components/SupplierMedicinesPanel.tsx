@@ -7,6 +7,8 @@ import {
   useMedicineCategories,
 } from '../lib/medicineCategories';
 import { findDuplicateMedicine } from '../lib/medicineIndex';
+import { PurchaseTax, usePurchaseTax } from './PurchaseTax';
+import { allocateTaxes } from '../pos/lib/purchaseTax';
 import { purchaseBatchOptions } from '../lib/purchaseBatchDetails';
 import { subscribeToLocalCollection } from '../lib/collectionRepository';
 import { subscribeToMedicines } from '../lib/medicineStore';
@@ -111,6 +113,7 @@ export function SupplierMedicinesPanel({
   onCollapse: () => void;
 }) {
   const { categories } = useMedicineCategories();
+  const tax = usePurchaseTax();
   const purchaseWriteLock=useRef(false);
   const [purchases, setPurchases] = useState<any[]>([]);
   const [medicines, setMedicines] = useState<any[]>([]);
@@ -220,6 +223,7 @@ export function SupplierMedicinesPanel({
   };
 
   const openPurchase = (medicine: any) => {
+    tax.reset();
     setPurchasingMedicine(medicine);
     setPurchaseForm(makePurchaseForm(medicine));
     setPurchaseBatchMode('existing');
@@ -336,6 +340,7 @@ export function SupplierMedicinesPanel({
         retailPrice,
         unitPrice,
         totalCost,
+        ...allocateTaxes([{ totalCost, lineTaxMode: tax.line.mode, lineTaxValue: tax.line.value }], tax.bill)[0],
         batchNo,
         expiryDate: purchaseForm.expiryDate || '',
         invoiceNo: purchaseForm.invoiceNo.trim(),
@@ -420,7 +425,7 @@ export function SupplierMedicinesPanel({
                     <p className="text-sm font-semibold text-gray-900">{medicine.name}</p>
                     <p className="text-xs text-gray-400 mt-0.5">
                       {medicine.category || medicine.form || 'Medicine'}
-                      {medicine.batchNo ? ` - Batch ${medicine.batchNo}` : ''}
+                      {medicine.expiryReview && <strong>Verify expiry: {medicine.expiryReview}</strong>}{medicine.batchNo ? ` - Batch ${medicine.batchNo}` : ''}
                     </p>
                     <div className="flex flex-wrap gap-x-3 gap-y-1 mt-2 text-xs">
                       <span className="text-gray-600">
@@ -470,7 +475,7 @@ export function SupplierMedicinesPanel({
                     <td className="px-4 py-3 text-sm text-gray-600">{formatStock(medicine.stock, medicine.unitsPerBox)}</td>
                     <td className="px-4 py-3 text-sm font-medium text-gray-700">Rs. {Number(medicine.costPrice || 0).toFixed(2)}</td>
                     <td className="px-4 py-3 text-sm text-gray-600">Rs. {Number(medicine.retailPrice || medicine.price || 0).toFixed(2)}</td>
-                    <td className="px-4 py-3 text-sm text-gray-600">{medicine.expiryDate || '-'}</td>
+                    <td className="px-4 py-3 text-sm text-gray-600">{medicine.expiryReview ? 'Verify expiry: ' + medicine.expiryReview : medicine.expiryDate || '-'}</td>
                     <td className="px-4 py-3 text-right">
                       <button
                         type="button"
@@ -787,6 +792,7 @@ export function SupplierMedicinesPanel({
                 </div>
               </div>
 
+              <PurchaseTax tax={tax} base={calculatePurchaseQuantities(purchaseForm.boxesPurchased, purchaseForm.looseUnitsPurchased, purchaseForm.unitsPerBox, purchaseForm.costPrice).totalCost} />
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 bg-emerald-50 border border-emerald-100 rounded-lg p-3 text-sm">
                 <div>
                   <p className="text-xs text-emerald-600">Total units to add</p>
@@ -800,7 +806,7 @@ export function SupplierMedicinesPanel({
                   <p className="font-semibold text-emerald-900">{formatStock(purchasingMedicine.stock, purchasingMedicine.unitsPerBox)}</p>
                 </div>
                 <div>
-                  <p className="text-xs text-emerald-600">Purchase total</p>
+                  <p className="text-xs text-emerald-600">Subtotal before tax</p>
                   <p className="font-semibold text-emerald-900">
                     Rs. {(
                       (Math.max(0, Math.floor(toNumber(purchaseForm.boxesPurchased))) * Math.max(1, Math.floor(toNumber(purchaseForm.unitsPerBox, 1))) + Math.max(0, Math.floor(toNumber(purchaseForm.looseUnitsPurchased)))) *
