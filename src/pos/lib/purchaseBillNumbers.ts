@@ -1,9 +1,11 @@
+import { annualNumber } from '../../lib/accountingYear';
+import { trustedNowISO } from '../../lib/trustedClock';
 import { getNextLocalNumber } from '../../lib/offlineIdentity';
 
 const PURCHASE_BILL_PREFIX = 'PUR';
 
-export function getNextPurchaseBillNo(): string {
-  return `${PURCHASE_BILL_PREFIX}-${getNextLocalNumber('posPurchaseBill')}`;
+export function getNextPurchaseBillNo(when = trustedNowISO()): string {
+  return annualNumber(PURCHASE_BILL_PREFIX, 'posPurchaseBill', when, getNextLocalNumber);
 }
 
 function legacyNumericReference(value: string): string {

@@ -1,3 +1,5 @@
+import { useYear } from '../../lib/useYear';
+import { inYear, currentYear } from '../../lib/accountingYear';
 import React, { useState, useEffect, useMemo } from 'react';
 import { doc, updateDoc } from '@/lib/firestore';
 import { printPageOrShare, downloadOrShare } from '../lib/nativeUtils';
@@ -69,6 +71,7 @@ function SaleSyncLabel({ sale }: { sale: any }) {
 }
 
 export function SalesHistory() {
+  const year = useYear();
   const [sales, setSales]               = useState<any[]>([]);
   const [saleReturns, setSaleReturns]   = useState<any[]>([]);
   const [search, setSearch]             = useState('');
@@ -95,7 +98,7 @@ export function SalesHistory() {
   const [exportDateTo,    setExportDateTo]    = useState('');
 
   const openSaleEditor = (sale: any) => {
-    if (sale._pendingUpload) return;
+    if (sale._pendingUpload || !inYear(sale,currentYear())) return;
     const type: BillDiscountType = sale.orderDiscountType === 'rs' ? 'rs' : 'pct';
     const inferredPercentage = sale.subtotal > 0 ? (Number(sale.orderDiscount || 0) / sale.subtotal) * 100 : 0;
     setEditingSale({
@@ -113,6 +116,7 @@ export function SalesHistory() {
 
   const applyFilters = (list: any[], tf: typeof typeFilter, df: string, dt: string, q: string) =>
     list.filter(s => {
+      if (!inYear(s, year)) return false;
       const matchSearch =
         getSaleReceiptNo(s, '').toLowerCase().includes(q.toLowerCase()) ||
         s.id.toLowerCase().includes(q.toLowerCase()) ||
@@ -136,7 +140,7 @@ export function SalesHistory() {
 
   const filteredSales = useMemo(
     () => applyFilters(sales, typeFilter, dateFrom, dateTo, search),
-    [sales, typeFilter, dateFrom, dateTo, search]
+    [sales, typeFilter, dateFrom, dateTo, search, year]
   );
 
   const sortedSummary = useMemo(() => {
@@ -211,6 +215,7 @@ export function SalesHistory() {
     const salesById = new Map(sales.map(sale => [sale.id, sale]));
     const queryText = search.trim().toLowerCase();
     return saleReturns.filter(entry => {
+      if (!inYear(entry, year)) return false;
       const originalSale: any = salesById.get(entry.originalSaleId);
       const isHospital = entry.customerType === 'hospital' || originalSale?.customerType === 'hospital';
       const matchesType = typeFilter === 'all' || (typeFilter === 'hospital' ? isHospital : !isHospital);
@@ -222,7 +227,7 @@ export function SalesHistory() {
       ].filter(Boolean).join(' ').toLowerCase();
       return matchesType && matchesDate && (!queryText || haystack.includes(queryText));
     });
-  }, [saleReturns, sales, search, typeFilter, dateFrom, dateTo]);
+  }, [saleReturns, sales, search, typeFilter, dateFrom, dateTo, year]);
 
   const totals = useMemo(() => {
     const financials = summarizeSalesFinancials(filteredSales, filteredReturns);
@@ -237,7 +242,7 @@ export function SalesHistory() {
   }, [filteredSales, filteredReturns]);
 
   const handleSaveEdit = async () => {
-    if (!editingSale) return;
+    if (!editingSale || !inYear(editingSale,currentYear())) return;
     setEditSaving(true);
     try {
       const { id, _pendingUpload, ...data } = editingSale;
@@ -613,7 +618,7 @@ export function SalesHistory() {
                       className="flex items-center gap-1 text-blue-600 text-xs font-medium">
                       <Eye className="w-3.5 h-3.5" /> View
                     </button>
-                    <button disabled={sale._pendingUpload} title={sale._pendingUpload ? 'Wait for upload before editing this receipt' : 'Edit receipt'} onClick={() => openSaleEditor(sale)}
+                    <button disabled={year !== currentYear() || sale._pendingUpload} title={sale._pendingUpload ? 'Wait for upload before editing this receipt' : 'Edit receipt'} onClick={() => openSaleEditor(sale)}
                       className="flex items-center gap-1 text-orange-600 text-xs font-medium">
                       <Edit2 className="w-3.5 h-3.5" /> Edit
                     </button>
@@ -666,7 +671,7 @@ export function SalesHistory() {
                           <button onClick={() => setSelectedSale(sale)} className="p-1.5 text-blue-600 hover:bg-blue-50 rounded flex items-center gap-1 text-sm font-medium">
                             <Eye className="w-4 h-4" /> View
                           </button>
-                          <button disabled={sale._pendingUpload} title={sale._pendingUpload ? 'Wait for upload before editing this receipt' : 'Edit receipt'} onClick={() => openSaleEditor(sale)} className="p-1.5 text-orange-600 hover:bg-orange-50 rounded flex items-center gap-1 text-sm font-medium disabled:opacity-40">
+                          <button disabled={year !== currentYear() || sale._pendingUpload} title={sale._pendingUpload ? 'Wait for upload before editing this receipt' : 'Edit receipt'} onClick={() => openSaleEditor(sale)} className="p-1.5 text-orange-600 hover:bg-orange-50 rounded flex items-center gap-1 text-sm font-medium disabled:opacity-40">
                             <Edit2 className="w-4 h-4" /> Edit
                           </button>
                         </div>

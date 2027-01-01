@@ -1,3 +1,5 @@
+import { useYear } from '../../lib/useYear';
+import { inYear, currentYear } from '../../lib/accountingYear';
 import React, { useState, useEffect, useRef } from 'react';
 import { collection, doc, updateDoc, increment, writeBatch } from '@/lib/firestore';
 import { printOrShare } from '../lib/nativeUtils';
@@ -29,6 +31,7 @@ function printSlip(slipHtml: string) {
 
 export function SalesReturns() {
   const [sales, setSales] = useState<any[]>([]);
+  const year = useYear();
   const [returns, setReturns] = useState<any[]>([]);
   const [search, setSearch] = useState('');
   const [selectedSale, setSelectedSale] = useState<any>(null);
@@ -114,7 +117,8 @@ export function SalesReturns() {
     setManualRefundPrice('');
   };
 
-  const filteredSales = sales.filter(s =>
+  const yearReturns = returns.filter(row => inYear(row,year));
+  const filteredSales = sales.filter(row => search.trim() || inYear(row,year)).filter(s =>
     getSaleReceiptNo(s, '').toLowerCase().includes(search.toLowerCase()) ||
     s.id.toLowerCase().includes(search.toLowerCase()) ||
     recordClinicDateTimeLabel(s).toLowerCase().includes(search.toLowerCase())
@@ -214,9 +218,10 @@ export function SalesReturns() {
     submittingRef.current = true;
     setSubmitting(true);
     try {
-      const returnNo = await getNextPosSaleReturnNo();
+
       const returnClock = await getTrustedClockReading();
       const returnTimestamp = returnClock.nowIso;
+      const returnNo = await getNextPosSaleReturnNo(returnTimestamp);
       const itemsToReturn = returnItems.filter(i => i.returnQty > 0).map(i => {
         const unitsPerBox = Math.max(1, Number(i.unitsPerBox || 1));
         const returnedUnits = calculateReturnStockUnits(i.returnQty, i.sellType === 'box' ? 'box' : 'unit', unitsPerBox);
@@ -319,9 +324,10 @@ export function SalesReturns() {
     const totalRefund = manualReturnTotal;
     setSubmitting(true);
     try {
-      const returnNo = await getNextPosSaleReturnNo();
+
       const returnClock = await getTrustedClockReading();
       const returnTimestamp = returnClock.nowIso;
+      const returnNo = await getNextPosSaleReturnNo(returnTimestamp);
       const returnDoc = {
         returnNo,
         originalSaleId: '',
@@ -435,13 +441,13 @@ export function SalesReturns() {
         {/* Left – find sale */}
         <div className="bg-white rounded-xl shadow-sm border border-gray-100 overflow-hidden flex flex-col">
           <div className="p-4 border-b border-gray-100">
-            <p className="text-sm font-medium text-gray-600 mb-2">Search a sale to process return</p>
+            <p className="text-sm font-medium text-gray-600 mb-2">Search all years for the original sale</p>
             <div className="relative">
               <Search className="w-5 h-5 absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
               <input
                 type="text"
                 placeholder="Search by receipt no or date..."
-                value={search}
+                title="Search across all years for the original transaction" value={search}
                 onChange={e => setSearch(e.target.value)}
                 className="w-full pl-10 pr-4 py-2 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
               />
@@ -485,7 +491,7 @@ export function SalesReturns() {
             <h2 className="font-semibold text-gray-900">Return History</h2>
           </div>
           <div className="flex-1 overflow-auto divide-y divide-gray-100">
-            {returns.map(r => (
+            {yearReturns.map(r => (
               <div key={r.id} className="p-4">
                 <div className="flex justify-between items-start gap-3">
                   <div className="min-w-0">
@@ -510,7 +516,7 @@ export function SalesReturns() {
                 </div>
               </div>
             ))}
-            {returns.length === 0 && (
+            {yearReturns.length === 0 && (
               <div className="p-8 text-center text-gray-400 text-sm">No returns yet.</div>
             )}
           </div>

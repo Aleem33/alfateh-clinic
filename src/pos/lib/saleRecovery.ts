@@ -70,6 +70,7 @@ export function buildSaleRecoveryPlan(record: PendingPosSale, medicines: Medicin
   };
 }
 
+import { receiptDevice } from '../../lib/accountingYear';
 export async function recoverSaleTransaction(
   transaction: { get: (reference: any) => Promise<any>; set: (reference: any, data: any) => any; update: (reference: any, data: any) => any },
   record: PendingPosSale,
@@ -94,7 +95,7 @@ export async function recoverSaleTransaction(
     transaction.set(reference('syncIssues', `sale-stock-${record.saleId}-${discrepancy.movementId}`), {
       ...discrepancy, type: 'sale-stock-reconciliation', status: 'open', saleId: record.saleId,
       receiptNo: record.saleData.receiptNo || record.saleId,
-      devicePrefix: String(record.saleData.receiptNo || '').split('-')[1] || '',
+      devicePrefix: receiptDevice(String(record.saleData.receiptNo || '')),
       message: `Completed sale ${record.saleData.receiptNo || record.saleId} was uploaded. ${discrepancy.unappliedUnits > 0
         ? `${discrepancy.unappliedUnits} unit(s) could not be deducted.` : 'The paid/bonus stock allocation changed.'} Verify this batch's physical stock and bonus units.`,
       createdAt: recoveredAt, updatedAt: recoveredAt,

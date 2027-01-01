@@ -1,3 +1,5 @@
+import { useYear } from '../../lib/useYear';
+import { inYear, currentYear } from '../../lib/accountingYear';
 import { useState, useEffect } from 'react';
 import { collection, addDoc, updateDoc, deleteDoc, doc } from '@/lib/firestore';
 import { db, auth } from '../../firebase';
@@ -45,7 +47,8 @@ export function Expenses({ canDelete = false }: { canDelete?: boolean }) {
   }, []);
 
   // Filtering
-  const hmsExpenses = expenses.filter(e => isExpenseInScope(e, 'hms'));
+  const year = useYear();
+  const hmsExpenses = expenses.filter(e => inYear(e,year) && isExpenseInScope(e, 'hms'));
   const filtered = hmsExpenses.filter(e => {
     const matchMonth = !monthFilter || (e.date || '').startsWith(monthFilter);
     const matchCat = !catFilter || e.category === catFilter;
@@ -83,6 +86,7 @@ export function Expenses({ canDelete = false }: { canDelete?: boolean }) {
   };
 
   const handleSave = async () => {
+    if (!inYear(form,currentYear()) || (editId && !hmsExpenses.some(e => e.id === editId))) { setError('Choose a current-year expense date.'); return; }
     if (!form.description || !form.amount || !form.date) {
       setError('Description, amount and date are required.'); return;
     }
@@ -112,8 +116,8 @@ export function Expenses({ canDelete = false }: { canDelete?: boolean }) {
   };
 
   // Month options: current + last 5 months
-  const monthOptions = Array.from({ length: 6 }, (_, i) => {
-    const d = subMonths(parseISO(today()), i);
+  const monthOptions = Array.from({ length: 12 }, (_, i) => {
+    const d = parseISO(year + '-' + String(12-i).padStart(2,'0') + '-01');
     return { value: format(d, 'yyyy-MM'), label: format(d, 'MMMM yyyy') };
   });
 

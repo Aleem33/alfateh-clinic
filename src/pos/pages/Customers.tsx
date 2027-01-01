@@ -1,3 +1,5 @@
+import { useYear } from '../../lib/useYear';
+import { inYear, currentYear } from '../../lib/accountingYear';
 import React, { useState, useEffect } from 'react';
 import {
   collection, addDoc, updateDoc, deleteDoc,
@@ -59,12 +61,13 @@ export function Customers() {
     (c.phone || '').includes(search)
   );
 
-  const customerSales = (customerId: string) =>
-    sales.filter(s => s.customerId === customerId)
+  const year = useYear();
+  const customerSales = (customerId: string, includePast = false) =>
+    sales.filter(s => s.customerId === customerId && (includePast || inYear(s,year)))
       .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
 
   const customerPayments = (customerId: string) =>
-    payments.filter(p => p.customerId === customerId);
+    payments.filter(p => p.customerId === customerId && inYear(p,year));
 
   const totalPending = filteredCustomers.reduce((sum, c) => sum + (c.creditBalance || 0), 0);
 
@@ -86,7 +89,7 @@ export function Customers() {
 
       // Clear pendingAmount on sales for this customer, oldest-due-first
       let remaining = amount;
-      const dueSales = customerSales(paymentModal.id)
+      const dueSales = customerSales(paymentModal.id, true)
         .filter(s => (s.pendingAmount || 0) > 0)
         .sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime()); // oldest first
 
@@ -131,7 +134,7 @@ export function Customers() {
         await updateDoc(doc(db, 'customers', editingId), data);
         // Propagate name/phone change to all sales that reference this customer
         const allSales = await getLocalCollectionOnce('sales');
-        await Promise.all(allSales.filter(sale => sale.customerId === editingId).map(sale =>
+        await Promise.all(allSales.filter(sale => sale.customerId === editingId && inYear(sale,year)).map(sale =>
           updateDoc(doc(db, 'sales', sale.id), { customerName: formData.name, customerPhone: formData.phone })
         ));
       } else {

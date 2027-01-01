@@ -1,5 +1,6 @@
 import logoUrl from '../../assets/logo';
 import { useState, useEffect, useCallback } from 'react';
+import { YearWorkspace } from '../../components/YearWorkspace';
 import { Outlet, NavLink, useNavigate } from 'react-router-dom';
 import {
   LayoutDashboard, Users, CalendarDays, Stethoscope, BedDouble,
@@ -194,7 +195,7 @@ export function Layout({ role, userEmail, onSwitchApp, onLogout }: Props) {
           <TopNavbar userEmail={userEmail} userRole={role} />
           <main className="flex-1 overflow-auto">
             <div className="p-6 print:p-0 fade-in">
-              <Outlet />
+              <YearWorkspace app="hms" role={role}><Outlet /></YearWorkspace>
             </div>
           </main>
         </div>

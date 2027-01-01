@@ -1,3 +1,5 @@
+import { useYear } from '../../lib/useYear';
+import { inYear, currentYear } from '../../lib/accountingYear';
 import React, { useState, useEffect } from 'react';
 import { collection, addDoc, updateDoc, deleteDoc, doc } from '@/lib/firestore';
 import { db, auth, handleFirestoreError, OperationType } from '../../firebase';
@@ -41,7 +43,8 @@ export function Expenses() {
     return () => unsub();
   }, []);
 
-  const pharmacyExpenses = expenses.filter(e => isExpenseInScope(e, 'pharmacy'));
+  const year = useYear();
+  const pharmacyExpenses = expenses.filter(e => inYear(e,year) && isExpenseInScope(e, 'pharmacy'));
   const filteredExpenses = pharmacyExpenses.filter(e =>
     e.description.toLowerCase().includes(search.toLowerCase()) ||
     e.category.toLowerCase().includes(search.toLowerCase())
@@ -52,6 +55,7 @@ export function Expenses() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     try {
+      if (!inYear(formData,currentYear()) || (editingId && !pharmacyExpenses.some(e => e.id === editingId))) { window.alert('Choose a current-year expense date.'); return; }
       const expenseTimestamp = (await getTrustedClockReading()).nowIso;
       const data = {
         description: formData.description, amount: parseFloat(formData.amount || '0'),
@@ -76,7 +80,7 @@ export function Expenses() {
   };
 
   const confirmDelete = async () => {
-    if (!confirmDeleteId) return;
+    if (!confirmDeleteId || !pharmacyExpenses.some(e => e.id === confirmDeleteId && inYear(e,currentYear()))) return;
     try { await deleteDoc(doc(db, 'expenses', confirmDeleteId)); }
     catch (error) { handleFirestoreError(error, OperationType.DELETE, `expenses/${confirmDeleteId}`); }
     finally { setConfirmDeleteId(null); }

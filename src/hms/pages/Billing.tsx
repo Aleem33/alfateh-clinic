@@ -1,3 +1,5 @@
+import { useYear } from '../../lib/useYear';
+import { inYear, currentYear } from '../../lib/accountingYear';
 import { useState, useEffect } from 'react';
 import { collection, addDoc, updateDoc, doc } from '@/lib/firestore';
 import { db, auth, getNextBillNo } from '../../firebase';
@@ -42,7 +44,10 @@ export function Billing() {
     return () => { u1(); u2(); };
   }, []);
 
+  const year = useYear();
+  const [showDues, setShowDues] = useState(false);
   const filtered = bills.filter(b => {
+    if (showDues ? !(Number(b.balance) > 0 && !['cancelled','no-show'].includes(b.paymentStatus)) : !inYear(b,year)) return false;
     const matchStatus = statusFilter === 'all' || b.paymentStatus === statusFilter;
     const matchSearch = !search || b.patientName?.toLowerCase().includes(search.toLowerCase()) || b.billNo?.includes(search);
     return matchStatus && matchSearch;
@@ -64,10 +69,11 @@ export function Billing() {
   };
 
   const handleSave = async () => {
+    if (!inYear(form,currentYear())) { setError('Choose a current-year bill date.'); return; }
     if (!form.patientId || items.length === 0) { setError('Patient and at least one item are required.'); return; }
     setSaving(true); setError('');
     try {
-      const billNo = await getNextBillNo();
+      const billNo = await getNextBillNo(form.date);
       const ref = await addDoc(collection(db, 'bills'), {
         ...form, billNo, items, subtotal, discount, total, paid, balance, paymentStatus,
         cashierId: auth.currentUser?.uid, cashierName: auth.currentUser?.email,
@@ -114,7 +120,8 @@ export function Billing() {
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-2xl font-bold text-gray-900">Billing</h1>
-          <p className="text-sm text-gray-500">Today: {formatCurrency(todayRevenue)} collected · {formatCurrency(pendingRevenue)} pending</p>
+          <label className="text-sm text-blue-700"><input type="checkbox" checked={showDues} onChange={e => {setShowDues(e.target.checked); setStatusFilter('all');}} /> Outstanding dues · all years</label>
+          <p className="text-sm text-gray-500">Today: {formatCurrency(todayRevenue)} collected · {formatCurrency(pendingRevenue)} pending across all years</p>
         </div>
         <button onClick={() => { setForm({ patientId: '', patientName: '', patientMRN: '', date: today(), paymentMethod: 'Cash', discount: '0', paid: '0', notes: '' }); setItems([]); setError(''); setShowModal(true); }}
           className="flex items-center gap-2 bg-blue-600 text-white px-4 py-2 rounded-lg text-sm font-medium hover:bg-blue-700">

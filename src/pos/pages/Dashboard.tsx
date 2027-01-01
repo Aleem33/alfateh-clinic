@@ -58,7 +58,7 @@ export function Dashboard() {
       const d = subDays(parseISO(todayStr), i);
       const fullDate = clinicDateKey(d);
       return { date: format(d, 'MMM dd'), fullDate, total: dailyNetSales.get(fullDate) || 0 };
-    }).reverse();
+    }).filter(d => d.fullDate.slice(0,4) === todayStr.slice(0,4)).reverse();
 
     setStats(prev => ({ ...prev, todaySales: dailyNetSales.get(todayStr) || 0 }));
     setSalesData(last7Days);

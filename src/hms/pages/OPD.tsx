@@ -1,3 +1,5 @@
+import { useYear } from '../../lib/useYear';
+import { inYear, currentYear } from '../../lib/accountingYear';
 import { useState, useEffect } from 'react';
 import { collection, addDoc, doc, updateDoc, getDoc, query, where, getDocs, setDoc } from '@/lib/firestore';
 import { db, auth, getNextBillNo } from '../../firebase';
@@ -325,7 +327,9 @@ export function OPD() {
     const matchSearch = !search || a.patientName?.toLowerCase().includes(search.toLowerCase()) || a.patientMRN?.includes(search) || a.doctorName?.toLowerCase().includes(search.toLowerCase());
     return isActive && !alreadyConsulted && matchTab && matchSearch;
   });
+  const year = useYear();
   const filteredConsultations = visibleConsultations.filter(c => {
+    if (!inYear(c,year)) return false;
     const matchTab    = tab === 'today' ? c.date === todayStr : true;
     const matchSearch = !search || c.patientName?.toLowerCase().includes(search.toLowerCase()) || c.patientMRN?.includes(search);
     return matchTab && matchSearch;
@@ -512,6 +516,7 @@ export function OPD() {
   });
 
   const handleSave = async () => {
+    if (!inYear(form,currentYear())) { setError('Choose a current-year consultation date.'); return; }
     if (!form.patientId || !form.complaints) { setError('Patient and complaints are required.'); return; }
     setSaving(true); setError('');
     try {
@@ -541,7 +546,7 @@ export function OPD() {
 
       // Auto-generate bill from OPD consultation
       if (fee > 0) {
-        const billNo = await getNextBillNo();
+        const billNo = await getNextBillNo(form.date);
         await waitForOnlineWrite(addDoc(collection(db, 'bills'), {
           billNo,
           patientId: form.patientId, patientName: form.patientName, patientMRN: form.patientMRN,

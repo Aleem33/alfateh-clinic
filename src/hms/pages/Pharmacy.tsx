@@ -1,6 +1,8 @@
 import { PurchaseTax, usePurchaseTax } from '../../components/PurchaseTax';
 import { allocateTaxes, editTaxes, payable } from '../../pos/lib/purchaseTax';
 import { purchaseBatchOptions } from '../../lib/purchaseBatchDetails';
+import { useYear } from '../../lib/useYear';
+import { inYear, currentYear } from '../../lib/accountingYear';
 import { useState, useEffect, useRef, useMemo } from 'react';
 import { purchaseEditKey } from '../../lib/purchaseWriteGuard';
 import { writePurchaseEditBatch } from '@/lib/firestore';
@@ -81,6 +83,7 @@ export function Pharmacy({
   canEditPurchases?: boolean;
 }) {
   const { alert } = useAppDialog();
+  const year = useYear();
   const tax = usePurchaseTax();
   const purchaseWriteLock=useRef(false);
   const { categories } = useMedicineCategories();
@@ -208,7 +211,7 @@ export function Pharmacy({
     return matchFilter;
   });
 
-  const filteredPurchases = purchases.filter(p => matchesMonth(p, purchaseMonth) && (!search || p.medicineName?.toLowerCase().includes(search.toLowerCase())));
+  const filteredPurchases = purchases.filter(p => inYear(p,year) && matchesMonth(p, purchaseMonth) && (!search || p.medicineName?.toLowerCase().includes(search.toLowerCase())));
   const filteredOrders    = pharmacyOrders.filter(o =>
     !rxSearch || o.patientName?.toLowerCase().includes(rxSearch.toLowerCase()) || o.patientMRN?.includes(rxSearch)
   );
@@ -282,6 +285,7 @@ export function Pharmacy({
     if (purchaseWriteLock.current) return;
     const previewUnitsPerBox = Math.max(1, parseInt(purchaseForm.unitsPerBox || '1') || 1);
     const previewUnits = ((parseInt(purchaseForm.boxes || '0') + parseInt(purchaseForm.bonusBoxes || '0')) * previewUnitsPerBox) + parseInt(purchaseForm.looseUnits || '0') + parseInt(purchaseForm.bonusLooseUnits || '0');
+    if (!inYear(purchaseForm,currentYear()) || (editingPurchase && !inYear(editingPurchase,currentYear()))) { setError('Select a current-year purchase date.'); return; }
     if (!purchaseForm.medicineId || previewUnits <= 0) { setError('Medicine and purchase quantity are required.'); return; }
     purchaseWriteLock.current=true;
     setSaving(true); setError('');
@@ -384,7 +388,7 @@ export function Pharmacy({
         supplierName: purchaseForm.supplierName || med.supplierName || '',
       }, medicines, batch);
       const purchaseRef = doc(collection(db, 'purchases'));
-      const purchaseBillNo = getNextPurchaseBillNo();
+      const purchaseBillNo = getNextPurchaseBillNo(purchaseForm.date || today());
       batch.set(purchaseRef, {
         ...purchaseForm,
         invoiceId: purchaseRef.id,

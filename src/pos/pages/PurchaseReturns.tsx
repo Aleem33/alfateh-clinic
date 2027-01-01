@@ -1,3 +1,5 @@
+import { useYear } from '../../lib/useYear';
+import { inYear, currentYear } from '../../lib/accountingYear';
 import React, { useState, useEffect, useRef } from 'react';
 import { collection, doc, increment, writeBatch } from '@/lib/firestore';
 import { printOrShare } from '../lib/nativeUtils';
@@ -94,6 +96,7 @@ export function PurchaseReturns() {
     costPrice: number;
     unitsPerBox: number;
   }>>({});
+  const year = useYear();
   const [returns, setReturns] = useState<any[]>([]);
   const [search, setSearch] = useState('');
   const [selectedPurchase, setSelectedPurchase] = useState<any>(null);
@@ -142,7 +145,8 @@ export function PurchaseReturns() {
     return () => { unsubMedicines(); unsubPurchases(); unsubReturns(); };
   }, []);
 
-  const filteredPurchases = purchases.filter(p =>
+  const yearReturns = returns.filter(row => inYear(row,year));
+  const filteredPurchases = purchases.filter(row => search.trim() || inYear(row,year)).filter(p =>
     p.medicineName?.toLowerCase().includes(search.toLowerCase()) ||
     p.batchNo?.toLowerCase().includes(search.toLowerCase()) ||
     p.supplierName?.toLowerCase().includes(search.toLowerCase())
@@ -212,8 +216,9 @@ export function PurchaseReturns() {
     submittingRef.current = true;
     setSubmitting(true);
     try {
-      const returnNo = await getNextPosPurchaseReturnNo();
+
       const returnTimestamp = (await getTrustedClockReading()).nowIso;
+      const returnNo = await getNextPosPurchaseReturnNo(returnTimestamp);
       const returnDoc = {
         returnNo,
         originalPurchaseId: selectedPurchase.id,
@@ -291,13 +296,13 @@ export function PurchaseReturns() {
         {/* Left – find purchase */}
         <div className="bg-white rounded-xl shadow-sm border border-gray-100 overflow-hidden flex flex-col">
           <div className="p-4 border-b border-gray-100">
-            <p className="text-sm font-medium text-gray-600 mb-2">Search a purchase to return to supplier</p>
+            <p className="text-sm font-medium text-gray-600 mb-2">Search all years for the original purchase</p>
             <div className="relative">
               <Search className="w-5 h-5 absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
               <input
                 type="text"
                 placeholder="Search by medicine, batch, or supplier..."
-                value={search}
+                title="Search across all years for the original transaction" value={search}
                 onChange={e => setSearch(e.target.value)}
                 className="w-full pl-10 pr-4 py-2 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
               />
@@ -346,7 +351,7 @@ export function PurchaseReturns() {
             <h2 className="font-semibold text-gray-900">Return History</h2>
           </div>
           <div className="flex-1 overflow-auto divide-y divide-gray-100">
-            {returns.map(r => {
+            {yearReturns.map(r => {
               const originalPurchase = purchases.find(purchase => purchase.id === r.originalPurchaseId);
               const linkedMedicine = findPurchaseReturnMedicine(r, originalPurchase, medicineList);
               const financials = resolvePurchaseReturnFinancials(r, originalPurchase, linkedMedicine);
@@ -384,7 +389,7 @@ export function PurchaseReturns() {
                 </div>
               </div>
             );})}
-            {returns.length === 0 && (
+            {yearReturns.length === 0 && (
               <div className="p-8 text-center text-gray-400 text-sm">No purchase returns yet.</div>
             )}
           </div>

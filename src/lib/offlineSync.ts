@@ -2,6 +2,7 @@ import { onAuthStateChanged } from 'firebase/auth';
 import { collection, confirmRecoveredDocument, doc, getDocFromServer, getDocsFromServer, query, runTransaction, setDoc, updateDoc, waitForPendingWrites, where } from '@/lib/firestore';
 import { getDownloadURL, ref, uploadBytes } from 'firebase/storage';
 import { auth, db, storage } from '../firebase';
+import { receiptDevice } from './accountingYear';
 import { getOfflineDevice } from './offlineIdentity';
 import { completeLanCloudSync, getLanStatus, subscribeLanStatus } from './lanCoordinator';
 import { subscribeOfflineCache } from './offlineCache';
@@ -329,7 +330,7 @@ async function replayPendingPurchaseReturns() {
             status: 'open',
             purchaseReturnId: record.returnId,
             returnNo: record.returnData.returnNo || record.returnId,
-            devicePrefix: String(record.returnData.returnNo || '').split('-')[1] || '',
+            devicePrefix: receiptDevice(String(record.returnData.returnNo || '')),
             message: `Purchase return ${record.returnData.returnNo || record.returnId} was uploaded without loss. `
               + `${plan.discrepancy.unappliedUnits} unit(s) could not be deducted because the cloud batch stock changed. `
               + 'Verify the physical count for this batch.',

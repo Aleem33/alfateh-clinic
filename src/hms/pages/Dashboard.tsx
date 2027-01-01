@@ -59,7 +59,7 @@ export function Dashboard() {
     });
     const u7 = subscribeToSales(setPosSales);
     const u8 = role === 'admin' ? subscribeToLocalCollection('auditLogs', records => setRecentActivity(
-      records
+      records.filter(record => clinicDateKey(record.createdAt || record.timestamp).slice(0,4) === todayStr.slice(0,4))
         .sort((left, right) => String(right.createdAt || right.timestamp || '').localeCompare(String(left.createdAt || left.timestamp || '')))
         .slice(0, 8),
     )) : () => undefined;
@@ -190,7 +190,7 @@ export function Dashboard() {
           </div>
           <div className="h-52">
             <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={chartData}>
+              <BarChart data={chartData.filter(d => d.fullDate.slice(0,4) === todayStr.slice(0,4))}>
                 <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#F1F5F9" />
                 <XAxis dataKey="date" axisLine={false} tickLine={false} tick={{ fill: '#9CA3AF', fontSize: 11 }} />
                 <YAxis axisLine={false} tickLine={false} tick={{ fill: '#9CA3AF', fontSize: 11 }} tickFormatter={v => `${(v/1000).toFixed(0)}k`} />

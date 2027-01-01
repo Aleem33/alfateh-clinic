@@ -17,6 +17,7 @@ import {
 } from '@/lib/firestore';
 import { getStorage } from 'firebase/storage';
 import firebaseConfig from '../firebase-applet-config.json';
+import { annualNumber } from './lib/accountingYear';
 import { getNextLocalNumber } from './lib/offlineIdentity';
 import { isCloudOnline } from './lib/lanCoordinator';
 import {
@@ -144,8 +145,8 @@ export async function getNextServerMRN(): Promise<string> {
   return `MRN-${String(next).padStart(5, '0')}`;
 }
 
-export async function getNextBillNo(): Promise<string> {
-  return `BILL-${getNextLocalNumber('bill', 5)}`;
+export async function getNextBillNo(when = trustedNowISO()): Promise<string> {
+  return annualNumber('BILL', 'bill', when, getNextLocalNumber);
 }
 
 export async function getNextServerBillNo(): Promise<string> {
@@ -173,16 +174,16 @@ async function getNextCounterNumber(counterId: string): Promise<string> {
   return String(next).padStart(6, '0');
 }
 
-export async function getNextPosReceiptNo(): Promise<string> {
-  return `SALE-${getNextLocalNumber('posReceipt')}`;
+export async function getNextPosReceiptNo(when = trustedNowISO()): Promise<string> {
+  return annualNumber('SALE', 'posReceipt', when, getNextLocalNumber);
 }
 
-export async function getNextPosSaleReturnNo(): Promise<string> {
-  return `SR-${getNextLocalNumber('posSaleReturn')}`;
+export async function getNextPosSaleReturnNo(when = trustedNowISO()): Promise<string> {
+  return annualNumber('SR', 'posSaleReturn', when, getNextLocalNumber);
 }
 
-export async function getNextPosPurchaseReturnNo(): Promise<string> {
-  return `PR-${getNextLocalNumber('posPurchaseReturn')}`;
+export async function getNextPosPurchaseReturnNo(when = trustedNowISO()): Promise<string> {
+  return annualNumber('PR', 'posPurchaseReturn', when, getNextLocalNumber);
 }
 
 // ── Firestore error handler ───────────────────────────────────────────────────

@@ -1,3 +1,5 @@
+import { useYear } from '../../lib/useYear';
+import { inYear, currentYear } from '../../lib/accountingYear';
 import { useState, useEffect } from 'react';
 import { collection, addDoc, updateDoc, doc } from '@/lib/firestore';
 import { getDownloadURL, ref, uploadBytes } from 'firebase/storage';
@@ -82,7 +84,9 @@ export function Lab({ role = '' }: { role?: string }) {
     }));
   };
 
+  const year = useYear();
   const filteredOrders = labOrders.filter(o => {
+    if (!inYear(o,year) && !['pending','in-progress'].includes(o.status)) return false;
     const matchStatus = statusFilter === 'all' || o.status === statusFilter;
     const matchSearch = !search || o.patientName?.toLowerCase().includes(search.toLowerCase()) || o.patientMRN?.includes(search);
     return matchStatus && matchSearch;

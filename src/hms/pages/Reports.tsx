@@ -1,3 +1,5 @@
+import { useYear } from '../../lib/useYear';
+import { inYear, currentYear } from '../../lib/accountingYear';
 import { useState, useEffect } from 'react';
 import { formatCurrency, formatDate } from '../lib/utils';
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, LineChart, Line, PieChart, Pie, Cell, Legend, AreaChart, Area } from 'recharts';
@@ -42,7 +44,9 @@ type Tab = 'overview' | 'advanced' | 'pl' | 'outstanding' | 'expiry';
 type AdvancedReportType = 'billing' | 'pos' | 'consultations' | 'patients' | 'lab' | 'expenses' | 'inventory';
 
 export function Reports() {
-  const todayKey = useClinicTodayKey();
+  const year = useYear();
+  const liveDay = useClinicTodayKey();
+  const todayKey = year === currentYear() ? liveDay : year + '-12-31';
   const [tab, setTab] = useState<Tab>('overview');
   const [allBills, setBills] = useState<any[]>([]);
   const [allPatients, setPatients] = useState<any[]>([]);
@@ -77,14 +81,14 @@ export function Reports() {
   }, []);
 
   // ── Computed values ──────────────────────────────────────────────────────────
-  const bills = allBills.filter(record => matchesMonth(record, selectedMonth));
-  const patients = allPatients.filter(record => matchesMonth(record, selectedMonth));
-  const consultations = allConsultations.filter(record => matchesMonth(record, selectedMonth));
-  const admissions = allAdmissions.filter(record => matchesMonth({ ...record, date: record.admissionDate || record.date }, selectedMonth));
-  const labOrders = allLabOrders.filter(record => matchesMonth(record, selectedMonth));
-  const expenses = allExpenses.filter(record => matchesMonth(record, selectedMonth));
-  const posSales = allPosSales.filter(record => matchesMonth(record, selectedMonth));
-  const posReturns = allPosReturns.filter(record => matchesMonth(record, selectedMonth));
+  const bills = allBills.filter(record => inYear(record, year) && matchesMonth(record, selectedMonth));
+  const patients = allPatients.filter(record => inYear(record, year) && matchesMonth(record, selectedMonth));
+  const consultations = allConsultations.filter(record => inYear(record, year) && matchesMonth(record, selectedMonth));
+  const admissions = allAdmissions.filter(record => inYear(record, year) && matchesMonth({ ...record, date: record.admissionDate || record.date }, selectedMonth));
+  const labOrders = allLabOrders.filter(record => inYear(record, year) && matchesMonth(record, selectedMonth));
+  const expenses = allExpenses.filter(record => inYear(record, year) && matchesMonth(record, selectedMonth));
+  const posSales = allPosSales.filter(record => inYear(record, year) && matchesMonth(record, selectedMonth));
+  const posReturns = allPosReturns.filter(record => inYear(record, year) && matchesMonth(record, selectedMonth));
   const selectedRange = monthDateRange(selectedMonth);
   const activeBills = bills.filter(bill => bill.paymentStatus !== 'cancelled' && bill.paymentStatus !== 'no-show');
   const posFinancials = summarizeSalesFinancials(posSales, posReturns);
@@ -111,9 +115,9 @@ export function Reports() {
     return { date: format(d, 'MMM dd'), opd, pos, total: opd + pos, expenses: exp };
   });
 
-  // Monthly P&L (last 6 months)
-  const monthlyPL = Array.from({ length: selectedRange ? 1 : 6 }).map((_, i) => {
-    const d     = selectedRange ? parseISO(selectedRange.start) : subMonths(parseISO(todayKey), 5 - i);
+  // Monthly P&L (selected year)
+  const monthlyPL = Array.from({ length: selectedRange ? 1 : 12 }).map((_, i) => {
+    const d     = selectedRange ? parseISO(selectedRange.start) : parseISO(year + '-' + String(i + 1).padStart(2,'0') + '-01');
     const range = selectedRange || monthDateRange(format(d, 'yyyy-MM'))!;
     const { start, end } = range;
     const opd   = sumFinancialValues(activeBills.filter(b => { const key = historyDateKey(b); return key >= start && key <= end; }), bill => bill.total);
@@ -139,14 +143,14 @@ export function Reports() {
   ].filter(d => d.value > 0);
 
   // Outstanding dues
-  const outstanding = bills
+  const outstanding = (year === currentYear() && !selectedMonth ? allBills.filter(b => !['cancelled','no-show'].includes(b.paymentStatus) && historyDateKey(b).slice(0,4) <= year) : bills)
     .filter(b => b.paymentStatus !== 'paid' && (b.balance || 0) > 0)
     .filter(b => !outstandingSearch || b.patientName?.toLowerCase().includes(outstandingSearch.toLowerCase()) || b.patientMRN?.includes(outstandingSearch))
     .sort((a, b) => (b.balance || 0) - (a.balance || 0));
   const totalOutstanding = outstanding.reduce((s, b) => s + (b.balance || 0), 0);
 
   // Expiry tracking
-  const todayCalendarDate = parseISO(todayKey);
+  const todayCalendarDate = parseISO(liveDay);
   const expiryItems = medicines
     .filter(m => m.stock > 0 && m.expiryDate && !m.expiryReview)
     .map(m => {
@@ -280,7 +284,7 @@ export function Reports() {
       </div>
 
       <MonthSelector value={selectedMonth} onChange={setSelectedMonth} />
-      <p className="text-xs text-gray-500">{selectedMonth ? `History, totals and exports for ${selectedMonth}.` : 'Totals include all dates; the day buttons control the revenue chart.'} Inventory and expiry tracking show current stock.</p>
+      <p className="text-xs text-gray-500">{selectedMonth ? `History, totals and exports for ${selectedMonth}.` : 'Totals include the selected year; the day buttons control the revenue chart.'} Inventory and expiry tracking show current stock.</p>
       {/* Tab bar */}
       <div className="flex gap-1 bg-gray-100 p-1 rounded-xl w-fit">
         {tabs.map(t => (
@@ -486,7 +490,7 @@ export function Reports() {
 
         <div className="bg-white rounded-xl border border-gray-100 shadow-sm p-5">
           <div className="flex items-center justify-between mb-4">
-            <h2 className="font-semibold text-gray-900">{selectedMonth ? `Monthly P&L (${selectedMonth})` : 'Monthly P&L (Last 6 Months)'}</h2>
+            <h2 className="font-semibold text-gray-900">{selectedMonth ? `Monthly P&L (${selectedMonth})` : 'Monthly P&L (Selected year)'}</h2>
             <button onClick={() => exportCSV(`pl-${selectedMonth || todayKey}.csv`,
               monthlyPL.map(m => [m.month, m.revenue, m.cost, m.expenses, m.profit]),
               ['Month','Revenue','Pharmacy COGS','Expenses','Net Profit'])}

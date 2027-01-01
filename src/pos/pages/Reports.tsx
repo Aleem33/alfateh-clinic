@@ -1,3 +1,5 @@
+import { useYear } from '../../lib/useYear';
+import { inYear, currentYear } from '../../lib/accountingYear';
 import { useState, useEffect } from 'react';
 import { handleFirestoreError, OperationType } from '../../firebase';
 import { formatCurrency } from '../lib/utils';
@@ -21,7 +23,9 @@ import { monthDateRange } from '../../lib/monthFilter';
 type PeriodFilter = 'daily' | 'weekly' | 'monthly' | 'custom' | 'all';
 
 export function Reports() {
-  const todayKey = useClinicTodayKey();
+  const year = useYear();
+  const liveDay = useClinicTodayKey();
+  const todayKey = year === currentYear() ? liveDay : year + '-12-31';
   const [sales, setSales]         = useState<any[]>([]);
   const [medicines, setMedicines] = useState<any[]>([]);
   const [expenses, setExpenses]   = useState<any[]>([]);
@@ -54,7 +58,9 @@ export function Reports() {
     return null;
   };
 
-  const dateRange = getDateRange();
+  const range = getDateRange();
+  const dateRange = { start: range && range.start > year + '-01-01' ? range.start : year + '-01-01',
+    end: range && range.end < year + '-12-31' ? range.end : year + '-12-31' };
 
   const filteredSales = dateRange
     ? sales.filter(s => { const key = recordClinicDateKey(s); return key >= dateRange.start && key <= dateRange.end; })
@@ -74,7 +80,7 @@ export function Reports() {
   const totalRevenue = financials.netRevenue;
   const totalProfit = financials.netProfit;
 
-  const nextMonth         = addDays(parseISO(todayKey), 30);
+  const nextMonth         = addDays(parseISO(liveDay), 30);
   const expiringMedicines = medicines.filter(m => m.stock > 0 && (m.expiryReview || (m.expiryDate && isBefore(new Date(m.expiryDate), nextMonth))));
   const lowStockMedicines = medicines.filter(m => m.stock <= (m.unitsPerBox || 1) * 2);
 
@@ -98,7 +104,7 @@ export function Reports() {
     .map(([dateKey, total]) => ({ dateKey, date: format(parseISO(dateKey), 'MMM dd, yyyy'), total }));
 
   const periodLabels: Record<PeriodFilter, string> = {
-    daily: 'Today', weekly: 'This Week', monthly: 'This Month', custom: 'Custom', all: 'All Time',
+    daily: 'Today', weekly: 'This Week', monthly: 'This Month', custom: 'Custom', all: 'Selected year',
   };
 
   const setPeriodAndClose = (p: PeriodFilter) => {
@@ -126,7 +132,7 @@ export function Reports() {
                   : 'bg-white text-gray-600 border border-gray-200 hover:border-blue-300'
               }`}>
               {p === 'custom' && <Calendar className="w-3.5 h-3.5" />}
-              {p === 'custom' ? 'Custom' : p === 'all' ? 'All Time' : p.charAt(0).toUpperCase() + p.slice(1)}
+              {p === 'custom' ? 'Custom' : p === 'all' ? 'Selected year' : p.charAt(0).toUpperCase() + p.slice(1)}
             </button>
           ))}
         </div>

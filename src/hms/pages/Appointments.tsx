@@ -1,3 +1,5 @@
+import { useYear } from '../../lib/useYear';
+import { inYear, currentYear } from '../../lib/accountingYear';
 import { useState, useEffect } from 'react';
 import { collection, addDoc, updateDoc, doc, getDoc, query, where, getDocs, setDoc } from '@/lib/firestore';
 import { db, auth, getNextMRN } from '../../firebase';
@@ -131,7 +133,9 @@ export function Appointments() {
   const visibleAppointments = filterDoctorRecords(appointments, roleLoaded, currentRole, currentStaffId);
 
   const todayStr = today();
+  const year = useYear();
   const filtered = visibleAppointments.filter(a => {
+    if (!inYear(a,year) && ['completed','cancelled','no-show'].includes(a.status)) return false;
     const matchTab = tab === 'today' ? a.date === todayStr : true;
     const matchSearch = !search || a.patientName?.toLowerCase().includes(search.toLowerCase()) || a.patientMRN?.includes(search) || a.doctorName?.toLowerCase().includes(search.toLowerCase());
     return matchTab && matchSearch;

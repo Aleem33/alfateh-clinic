@@ -1,3 +1,5 @@
+import { useYear } from '../../lib/useYear';
+import { inYear, currentYear } from '../../lib/accountingYear';
 import React, { useState, useEffect } from 'react';
 import { collection, addDoc, updateDoc, doc } from '@/lib/firestore';
 import { db, auth, getNextBillNo } from '../../firebase';
@@ -49,7 +51,9 @@ export function IPD() {
     return () => { u1(); u2(); u3(); u4(); u5(); u6(); };
   }, []);
 
+  const year = useYear();
   const filtered = admissions.filter(a => {
+    if (a.status !== 'admitted' && !inYear({ date: a.dischargeDate || a.admissionDate },year)) return false;
     const matchTab = tab === 'current' ? a.status === 'admitted' : a.status === 'discharged';
     const matchSearch = !search || a.patientName?.toLowerCase().includes(search.toLowerCase()) || a.patientMRN?.includes(search);
     return matchTab && matchSearch;
@@ -82,11 +86,12 @@ export function IPD() {
 
   const handleDischarge = async () => {
     if (!showDischarge) return;
+    if (!inYear({date: dischargeDate},currentYear())) { setError('Choose a current-year discharge date.'); return; }
     setSaving(true);
     try {
       const days = differenceInDays(new Date(dischargeDate), new Date(showDischarge.admissionDate)) || 1;
       const totalCharges = days * (showDischarge.dailyRate || 0);
-      const billNo = await getNextBillNo();
+      const billNo = await getNextBillNo(dischargeDate);
 
       // Build bill items including extra treatments
       const admTreatments = treatments.filter(t => t.admissionId === showDischarge.id && t.type === 'Medication');

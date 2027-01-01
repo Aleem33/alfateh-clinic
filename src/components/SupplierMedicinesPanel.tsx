@@ -7,6 +7,7 @@ import {
   useMedicineCategories,
 } from '../lib/medicineCategories';
 import { findDuplicateMedicine } from '../lib/medicineIndex';
+import { inYear, currentYear } from '../lib/accountingYear';
 import { PurchaseTax, usePurchaseTax } from './PurchaseTax';
 import { allocateTaxes } from '../pos/lib/purchaseTax';
 import { purchaseBatchOptions } from '../lib/purchaseBatchDetails';
@@ -244,6 +245,7 @@ export function SupplierMedicinesPanel({
   const handlePurchaseSave = async (event: React.FormEvent) => {
     event.preventDefault();
     if (!purchasingMedicine || !purchaseForm) return;
+    if (!inYear(purchaseForm,currentYear())) { setError('Select a current-year purchase date.'); return; }
 
     const quantities = calculatePurchaseQuantities(
       purchaseForm.boxesPurchased,
@@ -311,7 +313,7 @@ export function SupplierMedicinesPanel({
         supplierName: supplier.name,
       }, medicines, batch);
       const purchaseRef = doc(collection(db, 'purchases'));
-      const purchaseBillNo = getNextPurchaseBillNo();
+      const purchaseBillNo = getNextPurchaseBillNo(purchaseForm.date || timestamp);
       batch.set(purchaseRef, {
         invoiceId: purchaseRef.id,
         purchaseBillNo,

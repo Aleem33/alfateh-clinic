@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import logoUrl from '../../assets/logo';
+import { YearWorkspace } from '../../components/YearWorkspace';
 import { Outlet, NavLink } from 'react-router-dom';
 import {
   LayoutDashboard, ShoppingCart, Pill, Users, Truck,
@@ -167,7 +168,7 @@ export function Layout({ role, onSwitchApp, onLogout }: Props) {
           <div className="hidden md:flex justify-end mb-3 print:hidden">
             <SyncStatusBadge />
           </div>
-          <Outlet />
+          <YearWorkspace app="pos" role={role}><Outlet /></YearWorkspace>
         </main>
       </div>
     </div>

@@ -1,3 +1,5 @@
+import { YearContext } from '../src/lib/useYear';
+import { currentYear } from '../src/lib/accountingYear';
 import React from 'react';
 import { increment } from 'firebase/firestore';
 import { createRoot } from 'react-dom/client';
@@ -30,6 +32,13 @@ const waitFor = async (check: () => any, label: string) => {
     await new Promise(resolve => setTimeout(resolve, 50));
   }
   throw new Error(`Timed out: ${label}. UI: ${document.body.innerText.slice(-1800)}`);
+};
+const chooseYear = async (year: string) => {
+  await waitFor(() => document.querySelector('select[aria-label="Accounting year"]'), 'accounting year');
+  const select = document.querySelector('select[aria-label="Accounting year"]') as HTMLSelectElement;
+  select.value = year;
+  select.dispatchEvent(new Event('change', { bubbles: true }));
+  await waitFor(() => select.value === year && document.body.innerText.includes('History · ' + year), 'selected history year');
 };
 const click = (label: string) => {
   const button = [...document.querySelectorAll('button')].find(node => node.textContent?.includes(label));
@@ -191,12 +200,12 @@ const checkout = async (expectedCount: number, rapidPresses = 1) => {
     await trackedSetDoc(doc(db, 'purchases', purchaseId), {
       medicineId, medicineName: 'Return Safety Rose Water', unitsPerBox: 30, batchNo: 'AGU-TEST',
       paidUnits: 360, bonusUnits: 0, totalUnitsAdded: 360, boxesPurchased: 12,
-      looseUnitsPurchased: 0, costPrice: 34, totalCost: 408, date: '2026-08-18',
+      looseUnitsPurchased: 0, costPrice: 34, totalCost: 408, date: currentYear() + '-08-18',
     });
     for (const quantity of [10, 2]) await trackedSetDoc(doc(db, 'purchaseReturns', `return-safety-${quantity}`), {
       originalPurchaseId: purchaseId, medicineId, medicineName: 'Return Safety Rose Water',
       paidUnitsReturned: quantity, bonusUnitsReturned: 0, totalUnitsReturned: quantity,
-      refundAmount: quantity * 34 / 30, date: '2026-10-12',
+      refundAmount: quantity * 34 / 30, date: currentYear() + '-10-12',
     });
     smokeRoot.render(<POSApp userRole={role} onSwitchApp={() => {}} onLoginSuccess={() => {}} />);
     location.hash = '/purchases';
@@ -236,7 +245,7 @@ const checkout = async (expectedCount: number, rapidPresses = 1) => {
     });
     await trackedSetDoc(doc(db, 'purchases', 'legacy-return-purchase'), {
       medicineName: 'Legacy Return Safety', medicineId: 'old-missing-id', batchNo: 'LEGACY-TEST',
-      totalUnitsAdded: 20, unitsPerBox: 1, costPrice: 5, date: '2026-08-18',
+      totalUnitsAdded: 20, unitsPerBox: 1, costPrice: 5, date: currentYear() + '-08-18',
     });
     const legacyCard = () => [...document.querySelectorAll('p')].find(node => node.textContent === 'Legacy Return Safety')?.parentElement?.parentElement;
     await waitFor(() => legacyCard()?.querySelector('button'), 'legacy purchase return fixture');
@@ -282,6 +291,9 @@ const checkout = async (expectedCount: number, rapidPresses = 1) => {
       await waitFor(() => input.value === month, 'month selected');
     };
     location.hash = '/purchases';
+    await waitFor(() => document.querySelector('main h1')?.textContent === 'Purchases', 'current purchases');
+    if (document.body.innerText.includes('January Report Medicine')) throw new Error('Previous year leaked into current purchases');
+    await chooseYear('2001');
     await waitFor(() => document.body.innerText.includes('January Report Medicine') && document.body.innerText.includes('February Report Medicine'), 'purchase fixtures');
     await selectMonth('2001-01');
     await waitFor(() => [...document.querySelectorAll('tbody')].some(body => body.innerText.includes('January Report Medicine') && !body.innerText.includes('February Report Medicine')), 'January purchases');
@@ -314,7 +326,7 @@ const checkout = async (expectedCount: number, rapidPresses = 1) => {
     await waitFor(() => document.body.innerText.includes('Revenue Trend'), 'POS analytics');
     await selectMonth('2001-02');
     await waitFor(() => document.body.innerText.includes('1 transactions'), 'POS monthly analytics');
-    smokeRoot.render(<HMSReports />);
+    smokeRoot.render(<YearContext.Provider value="2001"><HMSReports /></YearContext.Provider>);
     await waitFor(() => document.body.innerText.includes('OPD REVENUE') && document.body.innerText.includes('Reports & Analytics'), 'HMS analytics');
     await selectMonth('2001-02');
     await waitFor(() => document.body.innerText.includes('1 bills') && document.body.innerText.includes('2001-02'), 'HMS monthly totals');
@@ -456,6 +468,7 @@ const checkout = async (expectedCount: number, rapidPresses = 1) => {
     };
     await queuePendingPosSale(record);
     location.hash = '/sales';
+    if (currentYear() !== '2026') await chooseYear('2026');
     await waitFor(() => document.body.innerText.includes('SALE-R1W4-002483')
       && document.body.innerText.includes('Saved on this PC'), 'queued receipt visible in Sales History');
     await Promise.all([recoverPosSaleToCloud(record), recoverPosSaleToCloud(record)]);

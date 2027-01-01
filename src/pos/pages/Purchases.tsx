@@ -1,3 +1,5 @@
+import { useYear } from '../../lib/useYear';
+import { inYear, currentYear } from '../../lib/accountingYear';
 import React, { useState, useEffect } from 'react';
 import { collection, doc, increment, writeBatch, writePurchaseEditBatch } from '@/lib/firestore';
 import { PurchaseTax, usePurchaseTax } from '../../components/PurchaseTax';
@@ -34,6 +36,9 @@ const emptyPurchaseForm = () => ({
 
 
 export function Purchases({ canEdit = false }: { canEdit?: boolean }) {
+  const year = useYear();
+  const historical = year !== currentYear();
+  canEdit = canEdit && !historical;
   const tax = usePurchaseTax();
   const purchaseWriteLock=React.useRef(false);
   const [medicines, setMedicines] = useState<any[]>([]);
@@ -76,15 +81,15 @@ export function Purchases({ canEdit = false }: { canEdit?: boolean }) {
     return () => { u1(); u2(); u3(); u4(); };
   }, [canEdit]);
 
-  const purchaseOptions = purchases.map(purchaseReportLine);
-  const scopedPurchases = purchases.filter(p => matchesMonth(p, month)
+  const purchaseOptions = purchases.filter(p => inYear(p, year)).map(purchaseReportLine);
+  const scopedPurchases = purchases.filter(p => inYear(p, year) && matchesMonth(p, month)
     && (!supplierFilter || purchaseReportLine(p).supplierKey === supplierFilter)
     && (!medicineFilter || purchaseReportLine(p).medicineKey === medicineFilter));
   const filteredPurchases = scopedPurchases.filter(p => !search.trim() || [
     p.medicineName, p.batchNo, p.supplierName, p.purchaseBillNo, p.invoiceNo, p.supplierInvoiceNo, p.invoiceId,
   ].some(value => String(value || '').toLowerCase().includes(search.trim().toLowerCase())));
 
-  const todayPurchases = purchases.filter(purchase => historyDateKey(purchase) === today());
+  const todayPurchases = historical ? scopedPurchases : purchases.filter(purchase => historyDateKey(purchase) === today());
   const todayInvoices = groupPurchaseInvoices(todayPurchases);
   const todaySummary = todayPurchases.reduce((summary, purchase) => ({
     lines: summary.lines + 1,
@@ -220,10 +225,11 @@ export function Purchases({ canEdit = false }: { canEdit?: boolean }) {
       return;
     }
 
-    if (!canEdit || purchaseWriteLock.current) return;
+    if (!canEdit || purchaseWriteLock.current || !inYear(editingPurchase, currentYear())) return;
     purchaseWriteLock.current=true;
     try {
       if (!returnsReady) throw new Error('Purchase return history is still loading. Wait before editing this purchase; existing entries are preserved.');
+      if (formData.date && !formData.date.startsWith(currentYear() + '-')) { setFormError('Select a date in the current year.'); return; }
       const line = buildPurchaseLine(true);
       const shares = editTaxes(purchases, editingPurchase, line.totalCost, tax.line, tax.bill);
       const returnError = validatePurchaseEditAgainstReturns(editingPurchase, line, purchaseReturns);
@@ -306,6 +312,7 @@ export function Purchases({ canEdit = false }: { canEdit?: boolean }) {
   };
 
   const handleSaveInvoice = async () => {
+    if (historical || (formData.date && !formData.date.startsWith(currentYear() + '-'))) { setFormError('Select a date in the current year.'); return; }
     if (invoiceLines.length === 0 || savingInvoice || purchaseWriteLock.current) return;
     purchaseWriteLock.current=true;
     setSavingInvoice(true);
@@ -314,7 +321,7 @@ export function Purchases({ canEdit = false }: { canEdit?: boolean }) {
       const timestamp = (await getTrustedClockReading()).nowIso;
       const taxes = allocateTaxes(invoiceLines, tax.bill);
       const invoiceId = doc(collection(db, 'purchases')).id;
-      const purchaseBillNo = getNextPurchaseBillNo();
+      const purchaseBillNo = getNextPurchaseBillNo(formData.date || timestamp);
       const batch = writeBatch(db);
 
       for (let index = 0; index < invoiceLines.length; index += 1) {
@@ -458,7 +465,7 @@ export function Purchases({ canEdit = false }: { canEdit?: boolean }) {
       {/* Header */}
       <div className="flex justify-between items-center gap-3">
         <h1 className="text-xl md:text-2xl font-bold text-gray-900">Purchases</h1>
-        <button onClick={() => { tax.reset(); setEditingPurchase(null); setInvoiceLines([]); setFormData(emptyPurchaseForm()); setPurchaseBatchMode('existing'); setFormError(''); setIsModalOpen(true); }}
+        <button disabled={historical} style={historical ? {display:"none"} : undefined} onClick={() => { tax.reset(); setEditingPurchase(null); setInvoiceLines([]); setFormData(emptyPurchaseForm()); setPurchaseBatchMode('existing'); setFormError(''); setIsModalOpen(true); }}
           className="bg-blue-600 text-white px-3 py-2 md:px-4 rounded-lg flex items-center gap-2 hover:bg-blue-700 text-sm font-medium shrink-0">
           <PackagePlus className="w-4 h-4" />
           <span className="hidden sm:inline">Record Purchase</span>
@@ -468,8 +475,8 @@ export function Purchases({ canEdit = false }: { canEdit?: boolean }) {
 
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         {[
-          ["Today's Purchase", formatCurrency(todaySummary.payable)],
-          ["Today's Bills", todayInvoices.length],
+          [historical ? "Purchases" : "Today's Purchase", formatCurrency(todaySummary.payable)],
+          [historical ? "Bills" : "Today's Bills", todayInvoices.length],
           ['Medicine Items', todaySummary.lines],
           ['Units Received', todaySummary.units],
         ].map(([label, value]) => <div key={label} className="bg-white border border-gray-100 rounded-xl p-4 shadow-sm">

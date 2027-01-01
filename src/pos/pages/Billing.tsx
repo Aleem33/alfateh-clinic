@@ -444,9 +444,10 @@ export function Billing() {
     let checkoutSaleId = '';
     let pendingCommit: Promise<any> | undefined;
     try {
-      const receiptNo = await getNextPosReceiptNo();
+
       const saleClock = await getTrustedClockReading();
       const saleTimestamp = saleClock.nowIso;
+      const receiptNo = await getNextPosReceiptNo(saleTimestamp);
       const saleItems = allocateCartBonusCost(cart, medicines);
       const saleData: any = {
         receiptNo,
@@ -1290,7 +1291,7 @@ export function Billing() {
       </div>
 
       {/* ── DESKTOP LAYOUT: side-by-side ── */}
-      {desktopLayout && <div data-billing-layout="desktop" className="hidden md:flex h-full min-h-0 gap-6 print:hidden">
+      {desktopLayout && <div data-active-cart={cart.length || undefined} data-billing-layout="desktop" className="hidden md:flex h-full min-h-0 gap-6 print:hidden">
         {MedicinesPanel()}
         <div className="w-96 min-h-0 flex flex-col">
           {CartPanel()}
@@ -1298,7 +1299,7 @@ export function Billing() {
       </div>}
 
       {/* ── MOBILE LAYOUT: tab switcher ── */}
-      {!desktopLayout && <div data-billing-layout="mobile" className="flex md:hidden flex-col h-full min-h-0 print:hidden">
+      {!desktopLayout && <div data-active-cart={cart.length || undefined} data-billing-layout="mobile" className="flex md:hidden flex-col h-full min-h-0 print:hidden">
         {/* Tab bar */}
         <div className="flex bg-white rounded-xl shadow-sm border border-gray-100 mb-3 p-1 gap-1 shrink-0">
           <button
